@@ -1,0 +1,39 @@
+{
+  "name": "verity",
+  "private": true,
+  "version": "0.1.0",
+  "description": "VERITY \u2014 personal fraud protection, investigation and recovery (UK-first)",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @verity/web dev",
+    "build": "pnpm --filter @verity/web build",
+    "start": "pnpm --filter @verity/web start",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --parallel typecheck",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit packages",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "playwright test",
+    "mobile:check": "pnpm --filter @verity/mobile typecheck && pnpm --filter @verity/mobile config:check",
+    "audit:deps": "pnpm audit --prod --audit-level=high",
+    "secrets:scan": "node scripts/scan-secrets.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "5.1.2"
+  }
+}

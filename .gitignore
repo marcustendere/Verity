@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+dist
+coverage
+.expo
+.turbo
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.verity-demo
+playwright-report
+test-results
+.DS_Store
+apps/mobile/ios
+apps/mobile/android
