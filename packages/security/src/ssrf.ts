@@ -51,6 +51,8 @@ export function isPrivateAddress(ip: string): boolean {
 export interface OutboundPolicy {
   allowedHosts?: string[];
   allowedPorts?: number[];
+  /** Permit plain http (only for the isolated URL inspector; provider calls stay https-only). */
+  allowHttp?: boolean;
   resolve: Resolver;
 }
 
@@ -61,9 +63,9 @@ export async function assertSafeOutboundUrl(raw: string, policy: OutboundPolicy)
   } catch {
     throw new SsrfError('Invalid URL');
   }
-  if (url.protocol !== 'https:') throw new SsrfError('Only https is allowed');
+  if (url.protocol !== 'https:' && !(policy.allowHttp && url.protocol === 'http:')) throw new SsrfError('Only https is allowed');
   if (url.username || url.password) throw new SsrfError('Credentials in URL are not allowed');
-  const port = url.port ? Number(url.port) : 443;
+  const port = url.port ? Number(url.port) : url.protocol === 'http:' ? 80 : 443;
   if (!(policy.allowedPorts ?? [443]).includes(port)) throw new SsrfError('Port not allowed');
   const host = url.hostname.toLowerCase();
   if (policy.allowedHosts && !policy.allowedHosts.some((h) => host === h || host.endsWith(`.${h}`))) {

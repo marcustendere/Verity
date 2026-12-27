@@ -3,16 +3,30 @@ import { classifyPhone, extractEmails, extractPaymentHandles, extractPhones, FRE
 import { runTextRules, RULESET_VERSION, type TextRule } from './rules';
 import type {
   Assessment,
-  Evidence,
+  AssessmentStatus,
+  Confidence,
+  EvidenceRecord,
+  Finding,
+  FindingCategory,
+  Freshness,
+  ImpactSeverity,
   InputType,
+  PatternMatch,
   RecommendedAction,
-  ScoreBand,
+  Reliability,
+  SourceRecord,
+  Strength,
   Verdict,
 } from './schemas';
 import { analyseUrl, defang, extractUrls, hostMatchesDomain, type UrlAnalysis } from './url';
 import { resource } from './resources';
+import { matchPatternLibrary, PATTERN_LIBRARY_VERSION, patternCategory } from './pattern';
 
+/** Safe Engine decision policy version (Framework v2 §4). Bump on any policy change. */
+export const POLICY_VERSION = '2.0.0';
 export const ENGINE_SOURCE = `VERITY deterministic rules v${RULESET_VERSION}`;
+export const RULE_ENGINE_SOURCE_ID = 'src.verity.rules';
+export const PATTERN_SOURCE_ID = 'src.verity.patterns';
 
 /** Result from a configured reputation provider, normalised by @verity/intelligence. */
 export interface ProviderObservation {
@@ -32,83 +46,118 @@ export interface AssessOptions {
   observations?: ProviderObservation[];
   /** Names of reputation providers configured for this run (empty = none). */
   providersConfigured?: string[];
+  /** Tenant-scoped matches against the user's own history (computed by the caller). */
+  historyMatches?: PatternMatch[];
+  /** Set when enrichment is still running (e.g. isolated URL inspection queued). */
+  enrichmentPending?: boolean;
+  assessmentId?: string;
 }
 
 export const VERDICT_COPY: Record<Verdict, { title: string; short: string; tone: 'danger' | 'warning' | 'neutral' | 'calm' }> = {
-  likely_malicious: {
-    title: 'Likely malicious',
-    short: 'Strong evidence this is a scam or harmful.',
-    tone: 'danger',
-  },
-  suspicious: {
-    title: 'Suspicious',
-    short: 'Several warning signs, but not enough to be certain.',
-    tone: 'warning',
-  },
-  unclear: {
-    title: 'Unclear',
-    short: 'Not enough information, or the signals conflict.',
-    tone: 'neutral',
-  },
-  no_significant_indicators: {
-    title: 'No significant indicators found',
-    short: 'We did not find warning signs. This is not a guarantee that it is safe.',
-    tone: 'calm',
-  },
+  confirmed_threat: { title: 'Confirmed threat', short: 'An authoritative source has listed this as malicious.', tone: 'danger' },
+  high_risk: { title: 'High-risk indicators', short: 'Strong warning signs consistent with a scam or harmful content.', tone: 'danger' },
+  suspicious: { title: 'Suspicious indicators', short: 'Some warning signs. Not enough to be certain — verify before acting.', tone: 'warning' },
+  no_known_threat: { title: 'No known threat found', short: 'We found no significant warning signs. This is not proof that it is safe.', tone: 'calm' },
+  unable_to_assess: { title: 'Unable to assess', short: 'There was not enough usable information to reach a view.', tone: 'neutral' },
 };
+
+/** Display order for the verdict scale (most to least concerning; abstention shown separately). */
+export const VERDICT_SCALE: Verdict[] = ['confirmed_threat', 'high_risk', 'suspicious', 'no_known_threat'];
 
 const STRENGTH_WEIGHT = { strong: 40, meaningful: 15, weak: 5, context: 0 } as const;
 
 /**
- * Strong signals that describe clearly harmful behaviour on their own (the
- * brief's "clearly harmful behaviour" clause), so a single one is enough for
- * "likely malicious".
+ * Strong signals that describe clearly harmful behaviour on their own, so a
+ * single one is enough for "high_risk".
  */
 export const DECISIVE_SIGNALS = new Set([
   'text.otp_request', 'text.safe_account', 'text.gift_card_payment', 'text.remote_access_install', 'text.secrecy',
-  'combo.family_money', 'url.dangerous_scheme', 'url.userinfo', 'url.lookalike_homoglyph',
+  'combo.family_money', 'url.dangerous_scheme', 'url.userinfo', 'url.lookalike_homoglyph', 'url.executable_download',
 ]);
 
-export function mapVerdict(evidence: (Pick<Evidence, 'strength' | 'type'> & { id?: string })[], opts: { providerMalicious?: boolean; insufficientInput?: boolean } = {}): Verdict {
-  const strong = evidence.filter((e) => e.strength === 'strong').length;
-  const meaningful = evidence.filter((e) => e.strength === 'meaningful').length;
-  const weak = evidence.filter((e) => e.strength === 'weak').length;
-  if (opts.providerMalicious) return 'likely_malicious';
-  if (evidence.some((e) => e.id && DECISIVE_SIGNALS.has(e.id))) return 'likely_malicious';
-  if (strong >= 2 || (strong >= 1 && meaningful >= 1)) return 'likely_malicious';
-  if (strong === 1 || meaningful >= 2 || (meaningful >= 1 && weak >= 2)) return 'suspicious';
-  if (meaningful === 1 || weak >= 2) return 'unclear';
-  if (opts.insufficientInput) return 'unclear';
-  return 'no_significant_indicators';
+/** Internal signal produced by extractors/rules before policy is applied. */
+export interface Signal {
+  id: string;
+  type: EvidenceRecord['type'];
+  label: string;
+  detail: string;
+  strength: Strength;
+  source: string;
+  sourceId: string;
+  observedAt: string;
+  expiresAt?: string | null;
+  reliability: Reliability;
+  indicator?: string;
+  assertion?: Finding['assertion'];
+  category?: FindingCategory;
+  brandId?: string;
 }
 
-export function scoreBandFor(verdict: Verdict): ScoreBand {
-  return ({ likely_malicious: 'high', suspicious: 'elevated', unclear: 'low', no_significant_indicators: 'minimal' } as const)[verdict];
+export function mapVerdict(
+  signals: (Pick<Signal, 'strength'> & { id?: string })[],
+  opts: { confirmedByAuthority?: boolean; insufficientInput?: boolean } = {},
+): Verdict {
+  const strong = signals.filter((e) => e.strength === 'strong').length;
+  const meaningful = signals.filter((e) => e.strength === 'meaningful').length;
+  const weak = signals.filter((e) => e.strength === 'weak').length;
+  if (opts.confirmedByAuthority) return 'confirmed_threat';
+  if (signals.some((e) => e.id && DECISIVE_SIGNALS.has(e.id))) return 'high_risk';
+  if (strong >= 2 || (strong >= 1 && meaningful >= 1)) return 'high_risk';
+  if (strong === 1 || meaningful >= 1 || weak >= 2) return 'suspicious';
+  if (opts.insufficientInput) return 'unable_to_assess';
+  return 'no_known_threat';
 }
 
-/** Internal, NON-PROBABILISTIC sort key (0-100). Never present this as a likelihood. */
-export function sortingScore(evidence: Pick<Evidence, 'strength'>[]): number {
-  return Math.min(100, evidence.reduce((acc, e) => acc + STRENGTH_WEIGHT[e.strength], 0));
+/** Heuristic sort index (0-100). NON-PROBABILISTIC — never present as a likelihood. */
+export function riskIndex(signals: Pick<Signal, 'strength'>[]): number {
+  return Math.min(100, signals.reduce((acc, e) => acc + STRENGTH_WEIGHT[e.strength], 0));
+}
+/** @deprecated v1 name kept for compatibility. */
+export const sortingScore = riskIndex;
+
+const CATEGORY_BY_PREFIX: [RegExp, FindingCategory][] = [
+  [/^(url\.(lookalike|brand_|punycode)|text\.brand_link_mismatch|email\.|text\.authority|text\.family_impersonation)/, 'impersonation'],
+  [/^(text\.(credentials|otp_request|personal_data)|url\.(lure_path|userinfo|free_hosting))/, 'credential_harvesting'],
+  [/^(text\.(safe_account|gift_card_payment|crypto_payment|guaranteed_returns|delivery_fee|prize_refund)|payment\.|phone\.premium|combo\.family_money)/, 'payment_pressure'],
+  [/^(text\.remote_access|url\.(dangerous_scheme|executable_download))/, 'malware'],
+  [/^url\.embedded_redirect/, 'credential_harvesting'],
+];
+
+export function categoryFor(signalId: string): FindingCategory {
+  if (signalId.startsWith('pattern.')) return patternCategory(signalId.slice('pattern.'.length));
+  return CATEGORY_BY_PREFIX.find(([re]) => re.test(signalId))?.[1] ?? 'other';
 }
 
-function reliabilityFor(strength: Evidence['strength']): Evidence['reliability'] {
+export function freshnessOf(observedAt: string, expiresAt: string | null | undefined, now: Date): Freshness {
+  if (expiresAt && new Date(expiresAt) < now) return 'stale';
+  const ageH = (now.getTime() - new Date(observedAt).getTime()) / 3_600_000;
+  if (ageH <= 24) return 'current';
+  if (ageH <= 24 * 7) return 'ageing';
+  return 'stale';
+}
+
+function reliabilityFor(strength: Strength): Reliability {
   return strength === 'strong' ? 'high' : strength === 'meaningful' ? 'medium' : 'low';
 }
 
 interface Ctx {
-  evidence: Evidence[];
+  signals: Signal[];
   now: string;
   seen: Set<string>;
 }
 
-function push(ctx: Ctx, e: Omit<Evidence, 'observedAt' | 'source' | 'reliability'> & Partial<Pick<Evidence, 'source' | 'reliability'>>) {
+type PushInput = Omit<Signal, 'observedAt' | 'source' | 'sourceId' | 'reliability'> & Partial<Pick<Signal, 'source' | 'sourceId' | 'reliability' | 'observedAt'>>;
+
+function push(ctx: Ctx, e: PushInput) {
   const key = `${e.id}|${e.indicator ?? ''}`;
   if (ctx.seen.has(key)) return;
   ctx.seen.add(key);
-  ctx.evidence.push({
+  ctx.signals.push({
     source: ENGINE_SOURCE,
+    sourceId: RULE_ENGINE_SOURCE_ID,
     reliability: reliabilityFor(e.strength),
     observedAt: ctx.now,
+    assertion: 'observation',
     ...e,
   });
 }
@@ -121,7 +170,8 @@ function mentionedBrands(text: string) {
 export function assess(inputType: InputType, rawContent: string, options: AssessOptions = {}): Assessment {
   const now = (options.now ?? new Date()).toISOString();
   const content = rawContent.normalize('NFKC').slice(0, 20_000);
-  const ctx: Ctx = { evidence: [], now, seen: new Set() };
+  const ctx: Ctx = { signals: [], now, seen: new Set() };
+  const nowDate = options.now ?? new Date();
   const limitations: string[] = [];
   const checked: string[] = [];
   const notChecked: string[] = [
@@ -148,7 +198,7 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
       push(ctx, { id: 'input.unparseable_url', type: 'input', strength: 'context', label: 'Could not read the web address', detail: a.parseError, indicator });
     }
     for (const s of a.signals) {
-      push(ctx, { id: s.id, type: s.id.startsWith('url.official') ? 'domain' : 'url', strength: s.strength, label: s.label, detail: s.detail, indicator });
+      push(ctx, { id: s.id, type: s.id.startsWith('url.official') ? 'domain' : 'url', strength: s.strength, label: s.label, detail: s.detail, indicator, brandId: s.brandId, assertion: s.brandId && s.id !== 'url.official_domain' ? 'inference' : 'observation' });
     }
     // Brand mentioned in text but link goes elsewhere.
     if (a.hostname && !a.officialBrand) {
@@ -162,6 +212,7 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
             label: `Mentions ${b.name} but links to a different website`,
             detail: `The message refers to ${b.name}, but the link goes to ${defang(a.registrableDomain ?? a.hostname)}, which is not one of its known domains.`,
             indicator,
+            brandId: b.id,
           });
           break;
         }
@@ -259,21 +310,27 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
   // ---------- Provider observations ----------
   const obs = options.observations ?? [];
   const configured = options.providersConfigured ?? [];
-  let providerMalicious = false;
+  let confirmedByAuthority = false;
+  const providerSourceId = (o: ProviderObservation) => `src.provider.${o.provider.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   for (const o of obs) {
+    const fresh = !o.expiresAt || new Date(o.expiresAt) > nowDate;
     if (o.verdict === 'malicious' || o.verdict === 'suspicious') {
-      if (o.verdict === 'malicious' && !o.isDemo) providerMalicious = true;
+      if (o.verdict === 'malicious' && !o.isDemo && fresh) confirmedByAuthority = true;
       push(ctx, {
         id: `provider.${o.verdict}`,
         type: 'provider',
-        strength: o.verdict === 'malicious' ? 'strong' : 'meaningful',
+        strength: o.verdict === 'malicious' && fresh ? 'strong' : 'meaningful',
         label: `${o.provider} lists this ${o.indicatorType} as ${o.verdict}${o.isDemo ? ' (demo data)' : ''}`,
-        detail: o.detail ?? `Reported by ${o.provider}.`,
+        detail: (o.detail ?? `Reported by ${o.provider}.`) + (fresh ? '' : ' This listing has expired, so it is treated as stale.'),
         indicator: defang(o.indicator),
         source: o.provider,
+        sourceId: providerSourceId(o),
         reliability: o.isDemo ? 'low' : 'high',
+        observedAt: o.retrievedAt,
+        expiresAt: o.expiresAt ?? null,
+        assertion: o.isDemo ? 'allegation' : 'verified',
+        category: 'other',
       });
-      ctx.evidence[ctx.evidence.length - 1]!.observedAt = o.retrievedAt;
     } else if (o.verdict === 'clean') {
       push(ctx, {
         id: 'provider.clean',
@@ -283,7 +340,10 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
         detail: 'Absence from a list does not mean something is safe — new scam sites appear constantly.',
         indicator: defang(o.indicator),
         source: o.provider,
+        sourceId: providerSourceId(o),
         reliability: 'medium',
+        observedAt: o.retrievedAt,
+        expiresAt: o.expiresAt ?? null,
       });
     }
   }
@@ -297,27 +357,122 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
     checked.push(`reputation lookup: ${configured.join(', ')}`);
   }
 
+  // ---------- Pattern intelligence (weak signals only) ----------
+  const patterns: PatternMatch[] = [];
+  if (inputType === 'text' || inputType === 'email') {
+    for (const m of matchPatternLibrary(content)) {
+      patterns.push(m);
+      push(ctx, { id: `pattern.${m.patternId}`, type: 'text', strength: 'weak', label: `Resembles a known scam type: ${m.name}`, detail: m.explanation, source: `VERITY pattern library v${PATTERN_LIBRARY_VERSION}`, sourceId: PATTERN_SOURCE_ID, assertion: 'inference' });
+    }
+  }
+  for (const m of options.historyMatches ?? []) patterns.push(m);
+
   // ---------- Verdict ----------
   const meaningfulInput = content.replace(/\s+/g, ' ').trim();
-  const insufficientInput = meaningfulInput.length < 25 && analyses.length === 0 && phones.length === 0 && emails.length === 0;
+  const unparseable = (inputType === 'url' && analyses.every((a) => !!a.parseError)) || (inputType === 'phone' && phones.length === 0);
+  const insufficientInput = unparseable || (meaningfulInput.length < 25 && analyses.length === 0 && phones.length === 0 && emails.length === 0);
   if (insufficientInput) limitations.push('There was very little to analyse. Paste the full message for a more useful check.');
   limitations.push('Rule-based checks can miss brand-new scams and occasionally flag genuine messages. Use this as one input, not the final word.');
 
-  const verdict = mapVerdict(ctx.evidence, { providerMalicious, insufficientInput });
+  const signals = ctx.signals;
+  const verdict = mapVerdict(signals, { confirmedByAuthority, insufficientInput });
   const order = { strong: 0, meaningful: 1, weak: 2, context: 3 } as const;
-  const evidence = [...ctx.evidence].sort((a, b) => order[a.strength] - order[b.strength]);
+  signals.sort((a, b) => order[a.strength] - order[b.strength]);
   const categories = new Set(fired.map((r) => r.category));
 
+  // Evidence, sources and findings (every finding references evidence and source IDs).
+  const evidence: EvidenceRecord[] = [];
+  const sourcesById = new Map<string, SourceRecord>();
+  sourcesById.set(RULE_ENGINE_SOURCE_ID, { sourceId: RULE_ENGINE_SOURCE_ID, name: ENGINE_SOURCE, kind: 'rule_engine', reliability: 'medium', version: RULESET_VERSION, authoritative: false });
+  if (patterns.some((p) => p.source === 'pattern_library')) sourcesById.set(PATTERN_SOURCE_ID, { sourceId: PATTERN_SOURCE_ID, name: 'VERITY pattern library (illustrative templates)', kind: 'pattern_library', reliability: 'low', version: PATTERN_LIBRARY_VERSION, authoritative: false });
+  for (const o of obs) {
+    const id = providerSourceId(o);
+    if (!sourcesById.has(id)) sourcesById.set(id, { sourceId: id, name: o.provider, kind: o.isDemo ? 'demo_fixture' : 'reputation_provider', reliability: o.isDemo ? 'low' : 'high', version: 'external', authoritative: !o.isDemo });
+  }
+  const findings: Finding[] = signals.map((sig, i) => {
+    const evidenceId = `ev-${i + 1}`;
+    evidence.push({
+      evidenceId,
+      type: sig.type,
+      value: sig.indicator ?? (sig.type === 'text' ? 'Message wording' : sig.label),
+      extractor: sig.type === 'provider' ? 'reputation-adapter' : sig.type === 'text' ? 'text-rules' : `${sig.type}-extractor`,
+      observedAt: sig.observedAt,
+    });
+    return {
+      findingId: `fd-${i + 1}`,
+      signalId: sig.id,
+      category: sig.category && sig.category !== 'other' ? sig.category : categoryFor(sig.id),
+      title: sig.label,
+      description: sig.detail,
+      strength: sig.strength,
+      evidenceIds: [evidenceId],
+      sourceIds: [sig.sourceId],
+      confidence: sig.reliability === 'high' ? 'high' : sig.reliability === 'medium' ? 'medium' : 'low',
+      reliability: sig.reliability,
+      freshness: freshnessOf(sig.observedAt, sig.expiresAt, nowDate),
+      observedAt: sig.observedAt,
+      expiresAt: sig.expiresAt ?? null,
+      ruleVersion: sig.sourceId === PATTERN_SOURCE_ID ? `patterns@${PATTERN_LIBRARY_VERSION}` : sig.type === 'provider' ? 'external' : `rules@${RULESET_VERSION}`,
+      assertion: sig.assertion ?? 'observation',
+      relatedBrand: sig.brandId ?? null,
+    };
+  });
+
+  // Contradictions and uncertainty.
+  const contradictions: string[] = [];
+  const riskFindings = findings.filter((f) => f.strength === 'strong' || f.strength === 'meaningful');
+  if (findings.some((f) => f.signalId === 'url.official_domain') && riskFindings.length) {
+    contradictions.push('A link matches an official domain, but other content shows warning signs. Genuine sites can be abused, and messages can mix real and fake links.');
+  }
+  if (findings.some((f) => f.signalId === 'provider.clean') && riskFindings.length) {
+    contradictions.push('A reputation service has no record of the link, while VERITY\'s rules found warning signs. New scam sites are often not yet listed.');
+  }
+  if (findings.some((f) => f.freshness === 'stale')) {
+    limitations.push('Some evidence is stale (older than its validity window) and was given less weight.');
+  }
+  const status: AssessmentStatus = verdict === 'unable_to_assess' ? 'unable_to_assess' : unavailable.length || options.enrichmentPending ? 'provisional' : 'completed';
+  if (status === 'provisional') limitations.push('This is a provisional result: some enrichment was unavailable or is still pending.');
+
+  const categoriesFound = new Set(riskFindings.map((f) => f.category));
+  let confidence: Confidence =
+    verdict === 'confirmed_threat' || (verdict === 'high_risk' && categoriesFound.size >= 2) ? 'high' : verdict === 'high_risk' || riskFindings.length >= 2 ? 'medium' : 'low';
+  if (verdict === 'no_known_threat') confidence = findings.some((f) => f.signalId === 'provider.clean') && findings.some((f) => f.signalId === 'url.official_domain') ? 'medium' : 'low';
+  if ((contradictions.length || status === 'provisional') && confidence !== 'low') confidence = confidence === 'high' ? 'medium' : 'low';
+
+  const severity: ImpactSeverity =
+    verdict === 'no_known_threat' || verdict === 'unable_to_assess'
+      ? 'low'
+      : findings.some((f) => ['text.safe_account', 'text.otp_request', 'text.remote_access_install', 'text.secrecy', 'combo.family_money'].includes(f.signalId))
+        ? 'critical'
+        : categoriesFound.has('credential_harvesting') || categoriesFound.has('malware') || verdict === 'confirmed_threat'
+          ? 'high'
+          : categoriesFound.size
+            ? 'moderate'
+            : 'low';
+  const sourceReliability: Reliability = [...sourcesById.values()].some((x) => x.authoritative && obs.some((o) => !o.isDemo && o.verdict !== 'unavailable')) ? 'high' : 'medium';
+  const freshness: Freshness = findings.some((f) => f.freshness === 'stale') ? 'stale' : findings.some((f) => f.freshness === 'ageing') ? 'ageing' : 'current';
+
   return {
+    assessmentId: options.assessmentId ?? globalThis.crypto.randomUUID(),
+    status,
     verdict,
-    scoreBand: scoreBandFor(verdict),
-    sortingScore: sortingScore(evidence),
-    summary: buildSummary(verdict, evidence),
+    riskScore: riskIndex(signals),
+    riskScoreLabel: 'heuristic_index_not_probability',
+    confidence,
+    severity,
+    sourceReliability,
+    freshness,
+    summary: buildSummary(verdict, findings),
+    findings,
     evidence,
+    sources: [...sourcesById.values()],
+    contradictions,
+    patterns,
+    claimedBrands: brandsInText.map((b) => b.id),
     limitations,
     checked,
     notChecked,
-    recommendedActions: recommendActions(verdict, inputType, categories, evidence),
+    recommendedActions: recommendActions(verdict, inputType, categories, findings),
     indicators: {
       urls: analyses.map((a) => defang(a.normalised ?? a.input)),
       domains: [...new Set(analyses.map((a) => a.registrableDomain).filter((d): d is string => !!d))],
@@ -325,25 +480,25 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
       phones: phones.map((p) => p.normalised),
       paymentHandles: payments.map((p) => p.display),
     },
-    rulesetVersion: RULESET_VERSION,
+    engineVersions: { policy: POLICY_VERSION, rules: RULESET_VERSION, model: 'none' },
     assessedAt: now,
     explanationSource: 'deterministic',
   };
 }
 
-function buildSummary(verdict: Verdict, evidence: Evidence[]): string {
-  const top = evidence.filter((e) => e.strength !== 'context').slice(0, 2).map((e) => e.label.toLowerCase());
+function buildSummary(verdict: Verdict, findings: Finding[]): string {
+  const top = findings.filter((e) => e.strength !== 'context').slice(0, 2).map((e) => e.title.toLowerCase());
   switch (verdict) {
-    case 'likely_malicious':
-      return `This shows strong signs of a scam${top.length ? `: ${top.join('; ')}` : ''}. Do not click, reply or pay.`;
+    case 'confirmed_threat':
+      return `An authoritative source lists this as malicious${top.length ? ` (${top.join('; ')})` : ''}. Do not click, reply or pay.`;
+    case 'high_risk':
+      return `This shows high-risk warning signs${top.length ? `: ${top.join('; ')}` : ''}. Do not click, reply or pay.`;
     case 'suspicious':
-      return `We found warning signs${top.length ? ` (${top.join('; ')})` : ''}. Treat it with caution and verify independently.`;
-    case 'unclear':
-      return top.length
-        ? `We found a possible warning sign (${top.join('; ')}) but not enough to be confident either way.`
-        : 'There was not enough information to reach a view. Verify using contact details you already trust.';
+      return `We found warning signs${top.length ? ` (${top.join('; ')})` : ''}. They are not conclusive, so verify independently before acting.`;
+    case 'unable_to_assess':
+      return 'There was not enough usable information to reach a view. Paste the full message or exact link, or verify using contact details you already trust.';
     default:
-      return 'We did not find significant warning signs. That is not a guarantee of safety — still be careful with unexpected requests for money, codes or personal details.';
+      return 'No known threat found. That is not proof of safety — still be careful with unexpected requests for money, codes or personal details.';
   }
 }
 
@@ -351,11 +506,11 @@ export function recommendActions(
   verdict: Verdict,
   inputType: InputType,
   categories: Set<string>,
-  evidence: Evidence[],
+  evidence: Pick<Finding, 'strength' | 'signalId'>[],
 ): RecommendedAction[] {
   const actions: RecommendedAction[] = [];
-  const risky = verdict === 'likely_malicious' || verdict === 'suspicious';
-  const hasLink = evidence.some((e) => e.type === 'url' || e.type === 'domain');
+  const risky = verdict === 'confirmed_threat' || verdict === 'high_risk' || verdict === 'suspicious';
+  const hasLink = evidence.some((e) => /^(url\.|text\.brand_link|provider\.)/.test(e.signalId));
 
   if (risky) {
     actions.push({ priority: 1, title: 'Do not click, reply or pay', description: 'Leave the message alone. If it claims to be from an organisation, contact them using a number or website you find yourself.' });
@@ -371,8 +526,8 @@ export function recommendActions(
   if (risky) {
     actions.push({ priority: 2, title: 'Already responded? Get a tailored plan', description: 'If you clicked, replied, shared details or paid, the Caseworker will build a step-by-step recovery plan.', internalHref: '/caseworker' });
   }
-  if (risky || verdict === 'unclear') {
-    if (inputType === 'email' || evidence.some((e) => e.type === 'email')) {
+  if (risky || verdict === 'unable_to_assess') {
+    if (inputType === 'email' || evidence.some((e) => e.signalId.startsWith('email.'))) {
       const r = resource('ncscReportEmail');
       actions.push({ priority: 2, title: 'Report the email to the NCSC', description: `Forward it to ${r.email}. It's free and helps take scam sites down.`, officialUrl: r.url });
     } else if (inputType === 'text') {
@@ -394,12 +549,12 @@ export function recommendActions(
   if (risky) {
     actions.push({ priority: 3, title: 'Save it as evidence', description: 'Keep the message and a screenshot. Create an incident to keep everything in one timeline.', internalHref: '/incidents/new' });
   }
-  if (verdict === 'unclear') {
+  if (verdict === 'unable_to_assess') {
     actions.push({ priority: 1, title: 'Verify independently before acting', description: 'Contact the sender through an official website, app or a number you already trust. If in doubt, ask someone you trust.' });
     const r = resource('citizensAdviceScams');
     actions.push({ priority: 3, title: 'Get a second opinion', description: 'Citizens Advice has a free scam checker and adviser line.', officialUrl: r.url });
   }
-  if (verdict === 'no_significant_indicators') {
+  if (verdict === 'no_known_threat') {
     actions.push({ priority: 2, title: 'Still take care', description: 'Be wary of any later request for money, codes, passwords or remote access, even if this message looks fine.' });
     actions.push({ priority: 3, title: 'Not sure? Check again with more detail', description: 'Paste the full message including sender details, or the exact link, for a more thorough check.', internalHref: '/check' });
   }

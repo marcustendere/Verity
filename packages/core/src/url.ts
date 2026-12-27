@@ -25,6 +25,20 @@ export const FREE_HOSTING_SUFFIXES = [
   'workers.dev', 'webflow.io', 'square.site', 'godaddysites.com', 'replit.app', 'onrender.com',
 ];
 
+export const EXECUTABLE_EXTENSIONS = new Set(['apk', 'exe', 'msi', 'scr', 'bat', 'cmd', 'js', 'jar', 'vbs', 'ps1', 'dmg', 'pkg', 'iso', 'img', 'hta', 'lnk', 'xapk', 'appx']);
+
+const REDIRECT_PARAMS = /^(url|u|redirect|redirect_uri|redirect_url|next|target|dest|destination|continue|return|returnurl|goto|link|r|q)$/i;
+
+/** Finds a host embedded in a redirect-style query parameter (e.g. ?url=https://evil.example). */
+export function embeddedRedirectTarget(url: URL): string | null {
+  for (const [k, v] of url.searchParams) {
+    if (!REDIRECT_PARAMS.test(k)) continue;
+    const m = v.match(/^(?:https?:)?\/\/([^/?#\s]+)/i) ?? v.match(/^(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?:[/?#]|$)/i);
+    if (m) return m[1]!.toLowerCase().replace(/^www\./, '').split('@').pop()!.split(':')[0]!;
+  }
+  return null;
+}
+
 const PATH_LURE_WORDS = /(log-?in|sign-?in|verify|verification|secure|update|confirm|account|redeliver|reschedule|refund|unlock|wallet|billing|payment|suspend)/i;
 
 const HOMOGLYPHS: Record<string, string> = {
@@ -334,6 +348,25 @@ export function analyseUrl(raw: string): UrlAnalysis {
       strength: 'weak',
       label: 'Unusual port number in the address',
       detail: `The link points to port ${url.port}, which normal websites rarely use.`,
+    });
+  }
+
+  const ext = url.pathname.toLowerCase().match(/\.([a-z0-9]{2,5})$/)?.[1];
+  if (ext && EXECUTABLE_EXTENSIONS.has(ext)) {
+    signals.push({
+      id: 'url.executable_download',
+      strength: 'strong',
+      label: `Link downloads a .${ext} file`,
+      detail: `The address ends in ".${ext}", a file type that can install software or run code. Never open files from unexpected messages.`,
+    });
+  }
+  const embedded = embeddedRedirectTarget(url);
+  if (embedded && !hostMatchesDomain(embedded, host)) {
+    signals.push({
+      id: 'url.embedded_redirect',
+      strength: 'meaningful',
+      label: 'Link carries another web address inside it',
+      detail: `This address contains a second destination (${defang(embedded)}). Open redirects are used to make a link look like it belongs to a trusted site.`,
     });
   }
 

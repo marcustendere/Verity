@@ -14,16 +14,16 @@ const sharedCache = new TtlCache<import('@verity/core').ProviderObservation[]>(1
 export async function runAssessment(
   inputType: InputType,
   content: string,
-  deps: { providers?: ReputationProvider[]; explainer?: Explainer; now?: Date } = {},
+  deps: { providers?: ReputationProvider[]; explainer?: Explainer; now?: Date; historyMatches?: import('@verity/core').PatternMatch[] } = {},
 ): Promise<Assessment> {
   const providers = deps.providers ?? [];
-  const first = assess(inputType, content, { now: deps.now, providersConfigured: providers.filter((p) => !p.isDemo).map((p) => p.name) });
+  const first = assess(inputType, content, { now: deps.now, historyMatches: deps.historyMatches, providersConfigured: providers.filter((p) => !p.isDemo).map((p) => p.name) });
   let observations: import('@verity/core').ProviderObservation[] = [];
   if (providers.length && (first.indicators.urls.length || first.indicators.domains.length)) {
     observations = await queryProviders(providers, { urls: first.indicators.urls, domains: first.indicators.domains }, sharedCache);
   }
   const final = observations.length
-    ? assess(inputType, content, { now: deps.now, observations, providersConfigured: providers.filter((p) => !p.isDemo).map((p) => p.name) })
+    ? assess(inputType, content, { now: deps.now, historyMatches: deps.historyMatches, assessmentId: first.assessmentId, observations, providersConfigured: providers.filter((p) => !p.isDemo).map((p) => p.name) })
     : first;
   if (deps.explainer) {
     const { summary, source } = await deps.explainer.explain(final);

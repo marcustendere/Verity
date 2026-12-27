@@ -11,3 +11,6 @@ export * from './rescue';
 export * from './learn';
 export * from './radar';
 export * from './export';
+export * from './pattern';
+export * from './graph';
+export * from './inspector';

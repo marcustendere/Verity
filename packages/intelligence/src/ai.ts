@@ -39,7 +39,7 @@ export class OpenAICompatibleExplainer implements Explainer {
   async explain(a: Assessment) {
     const findings = {
       verdict: a.verdict,
-      evidence: a.evidence.filter((e) => e.strength !== 'context').slice(0, 8).map((e) => ({ label: e.label, strength: e.strength })),
+      findings: a.findings.filter((e) => e.strength !== 'context').slice(0, 8).map((e) => ({ title: e.title, category: e.category, strength: e.strength })),
       limitations: a.limitations.slice(0, 3),
     };
     try {

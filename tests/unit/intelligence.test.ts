@@ -33,7 +33,7 @@ describe('provider adapters', () => {
   });
   it('pipeline merges provider evidence and stays deterministic without providers', async () => {
     const a = await runAssessment('url', 'https://phish.test/login', { providers: [new DemoBlocklistProvider()] });
-    expect(a.evidence.some((e) => e.type === 'provider')).toBe(true);
+    expect(a.findings.some((e) => e.signalId.startsWith('provider.'))).toBe(true);
     const b = await runAssessment('text', SCAM_FIXTURES.otp);
     expect(b.explanationSource).toBe('deterministic');
   });

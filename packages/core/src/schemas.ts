@@ -17,17 +17,23 @@ export const LIMITS = {
 export const InputTypeSchema = z.enum(['text', 'url', 'phone', 'email', 'image']);
 export type InputType = z.infer<typeof InputTypeSchema>;
 
-export const VerdictSchema = z.enum([
-  'likely_malicious',
-  'suspicious',
-  'unclear',
-  'no_significant_indicators',
-]);
+/** Framework v2 verdict states. `unable_to_assess` is an explicit abstention. */
+export const VerdictSchema = z.enum(['no_known_threat', 'suspicious', 'high_risk', 'confirmed_threat', 'unable_to_assess']);
 export type Verdict = z.infer<typeof VerdictSchema>;
 
-/** Non-probabilistic band. Never displayed as a percentage. */
-export const ScoreBandSchema = z.enum(['high', 'elevated', 'low', 'minimal']);
-export type ScoreBand = z.infer<typeof ScoreBandSchema>;
+export const AssessmentStatusSchema = z.enum(['completed', 'provisional', 'unable_to_assess']);
+export type AssessmentStatus = z.infer<typeof AssessmentStatusSchema>;
+export const ConfidenceSchema = z.enum(['low', 'medium', 'high']);
+export type Confidence = z.infer<typeof ConfidenceSchema>;
+export const SeveritySchemaV2 = z.enum(['low', 'moderate', 'high', 'critical']);
+export type ImpactSeverity = z.infer<typeof SeveritySchemaV2>;
+export const FreshnessSchema = z.enum(['current', 'ageing', 'stale']);
+export type Freshness = z.infer<typeof FreshnessSchema>;
+export const FindingCategorySchema = z.enum(['impersonation', 'credential_harvesting', 'payment_pressure', 'malware', 'other']);
+export type FindingCategory = z.infer<typeof FindingCategorySchema>;
+/** Epistemic status: observations, inferences, allegations and verified facts are kept distinct. */
+export const AssertionKindSchema = z.enum(['observation', 'inference', 'allegation', 'verified']);
+export type AssertionKind = z.infer<typeof AssertionKindSchema>;
 
 export const StrengthSchema = z.enum(['strong', 'meaningful', 'weak', 'context']);
 export type Strength = z.infer<typeof StrengthSchema>;
@@ -35,30 +41,48 @@ export type Strength = z.infer<typeof StrengthSchema>;
 export const ReliabilitySchema = z.enum(['high', 'medium', 'low']);
 export type Reliability = z.infer<typeof ReliabilitySchema>;
 
-export const EvidenceTypeSchema = z.enum([
-  'url',
-  'domain',
-  'text',
-  'phone',
-  'email',
-  'payment',
-  'provider',
-  'input',
-]);
+export const EvidenceTypeSchema = z.enum(['url', 'domain', 'text', 'phone', 'email', 'payment', 'provider', 'input']);
 
-export const EvidenceSchema = z.object({
-  id: z.string(),
+/** A raw observation extracted from the submission or returned by a source. */
+export const EvidenceRecordSchema = z.object({
+  evidenceId: z.string(),
   type: EvidenceTypeSchema,
-  label: z.string(),
-  detail: z.string(),
-  strength: StrengthSchema,
-  source: z.string(),
+  /** Defanged, display-safe value (never clickable). */
+  value: z.string(),
+  extractor: z.string(),
   observedAt: z.string(),
-  reliability: ReliabilitySchema,
-  /** Defanged, display-safe indicator (never clickable). */
-  indicator: z.string().optional(),
 });
-export type Evidence = z.infer<typeof EvidenceSchema>;
+export type EvidenceRecord = z.infer<typeof EvidenceRecordSchema>;
+
+export const SourceRecordSchema = z.object({
+  sourceId: z.string(),
+  name: z.string(),
+  kind: z.enum(['rule_engine', 'reputation_provider', 'demo_fixture', 'user_report', 'pattern_library', 'url_inspector']),
+  reliability: ReliabilitySchema,
+  version: z.string(),
+  authoritative: z.boolean(),
+});
+export type SourceRecord = z.infer<typeof SourceRecordSchema>;
+
+export const FindingSchema = z.object({
+  findingId: z.string(),
+  signalId: z.string(),
+  category: FindingCategorySchema,
+  title: z.string(),
+  description: z.string(),
+  strength: StrengthSchema,
+  evidenceIds: z.array(z.string()).min(1),
+  sourceIds: z.array(z.string()).min(1),
+  confidence: ConfidenceSchema,
+  reliability: ReliabilitySchema,
+  freshness: FreshnessSchema,
+  observedAt: z.string(),
+  expiresAt: z.string().nullable(),
+  ruleVersion: z.string(),
+  assertion: AssertionKindSchema,
+  relatedBrand: z.string().nullable().optional(),
+});
+export type Finding = z.infer<typeof FindingSchema>;
 
 export const RecommendedActionSchema = z.object({
   priority: z.number().int().min(1).max(3),
@@ -79,19 +103,43 @@ export const ExtractedIndicatorsSchema = z.object({
 });
 export type ExtractedIndicators = z.infer<typeof ExtractedIndicatorsSchema>;
 
+export const EngineVersionsSchema = z.object({ policy: z.string(), rules: z.string(), model: z.string() });
+
+export const PatternMatchSchema = z.object({
+  patternId: z.string(),
+  name: z.string(),
+  similarity: z.number(),
+  method: z.enum(['rule', 'fuzzy_text', 'lexical_vector', 'shared_indicator']),
+  explanation: z.string(),
+  source: z.enum(['pattern_library', 'own_history']),
+});
+export type PatternMatch = z.infer<typeof PatternMatchSchema>;
+
 export const AssessmentSchema = z.object({
+  assessmentId: z.string(),
+  status: AssessmentStatusSchema,
   verdict: VerdictSchema,
-  scoreBand: ScoreBandSchema,
-  /** Internal heuristic sort key. NON-PROBABILISTIC. Never shown to users. */
-  sortingScore: z.number(),
+  /** Heuristic index for sorting only. NOT a probability of fraud. */
+  riskScore: z.number().int().min(0).max(100),
+  riskScoreLabel: z.literal('heuristic_index_not_probability'),
+  confidence: ConfidenceSchema,
+  severity: SeveritySchemaV2,
+  sourceReliability: ReliabilitySchema,
+  freshness: FreshnessSchema,
   summary: z.string(),
-  evidence: z.array(EvidenceSchema),
+  findings: z.array(FindingSchema),
+  evidence: z.array(EvidenceRecordSchema),
+  sources: z.array(SourceRecordSchema),
+  contradictions: z.array(z.string()),
+  patterns: z.array(PatternMatchSchema),
+  /** Brands the content claims to represent (claims, not facts). */
+  claimedBrands: z.array(z.string()),
   limitations: z.array(z.string()),
   checked: z.array(z.string()),
   notChecked: z.array(z.string()),
   recommendedActions: z.array(RecommendedActionSchema),
   indicators: ExtractedIndicatorsSchema,
-  rulesetVersion: z.string(),
+  engineVersions: EngineVersionsSchema,
   assessedAt: z.string(),
   explanationSource: z.enum(['deterministic', 'ai_assisted']),
 });
@@ -118,7 +166,9 @@ export const CheckRecordSchema = z.object({
   inputType: InputTypeSchema,
   redactedInput: z.string(),
   verdict: VerdictSchema,
-  scoreBand: ScoreBandSchema,
+  status: AssessmentStatusSchema,
+  confidence: ConfidenceSchema,
+  severity: SeveritySchemaV2,
   explanation: AssessmentSchema,
   createdAt: z.string(),
 });
