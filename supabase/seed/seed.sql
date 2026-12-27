@@ -11,3 +11,17 @@ insert into public.threat_advisories (id, title, body, region, channel, affected
   ('demo-parcel-fee', 'DEMO: Courier "unpaid postage" texts', 'Demonstration advisory showing how VERITY displays an unverified community trend. Not real intelligence.', 'GB', 'sms', 'Royal Mail', array['Small redelivery fee', 'Links on unofficial domains']::text[], 'VERITY demo dataset', null, 'demo', '2026-12-20T09:00:00.000Z', '2026-12-20T09:00:00.000Z', '2027-01-31T00:00:00.000Z', 'under_review', true),
   ('demo-energy-rebate', 'DEMO: Fake winter energy rebate emails', 'Demonstration advisory. Illustrates an email channel advisory with an affected brand. Not real intelligence.', 'GB', 'email', 'Ofgem', array['"Claim your rebate" links', 'Requests for card details']::text[], 'VERITY demo dataset', null, 'demo', '2026-12-18T09:00:00.000Z', '2026-12-18T09:00:00.000Z', '2027-02-28T00:00:00.000Z', 'under_review', true)
 on conflict (id) do update set title = excluded.title, body = excluded.body, status = excluded.status, retrieved_at = excluded.retrieved_at;
+
+-- Illustrative pattern library metadata (templates live in packages/core/src/pattern.ts).
+insert into public.patterns (id, name, category, version, is_illustrative) values
+  ('pat.parcel_fee', 'Parcel redelivery fee', 'payment_pressure', '2026.12.1', true),
+  ('pat.tax_refund', 'Tax refund lure', 'credential_harvesting', '2026.12.1', true),
+  ('pat.safe_account', 'Bank "safe account" call', 'payment_pressure', '2026.12.1', true),
+  ('pat.new_number', 'Family member "new number"', 'impersonation', '2026.12.1', true),
+  ('pat.otp_share', 'Security code request', 'credential_harvesting', '2026.12.1', true),
+  ('pat.account_suspended', 'Account suspension warning', 'credential_harvesting', '2026.12.1', true),
+  ('pat.investment', 'Guaranteed-return investment', 'payment_pressure', '2026.12.1', true),
+  ('pat.remote_support', 'Remote "tech support"', 'malware', '2026.12.1', true),
+  ('pat.gift_card_boss', 'Gift card request from a "boss"', 'payment_pressure', '2026.12.1', true),
+  ('pat.prize', 'Prize or winnings', 'payment_pressure', '2026.12.1', true)
+on conflict (id) do update set name = excluded.name, category = excluded.category, version = excluded.version;

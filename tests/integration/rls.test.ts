@@ -14,7 +14,7 @@ beforeAll(async () => {
   incidentA = await as(db, A, async (q) => {
     const [row] = await q<{ id: string }>(`insert into public.incidents (title, incident_type) values ('Fake parcel text', 'phishing_message') returning id`);
     await q(`insert into public.incident_events (incident_id, event_type, details) values ($1, 'created', '{}')`, [row!.id]);
-    await q(`insert into public.checks (redacted_input, input_type, verdict, score_band, explanation) values ('x', 'text', 'likely_malicious', 'high', '{}')`);
+    await q(`insert into public.checks (redacted_input, input_type, verdict, score_band, explanation) values ('x', 'text', 'high_risk', 'high', '{}')`);
     return row!.id;
   });
 }, 60_000);
@@ -122,7 +122,7 @@ describe('family protection', () => {
     await as(db, B, (q) => q(`select public.accept_family_invitation($1)`, [token]));
     await expect(as(db, B, (q) => q(`select public.accept_family_invitation($1)`, [token]))).rejects.toThrow(/invalid or expired/);
     await as(db, B, async (q) => {
-      await q(`insert into public.checks (redacted_input, input_type, verdict, score_band, explanation) values ('secret content', 'text', 'likely_malicious', 'high', '{"summary":"secret"}')`);
+      await q(`insert into public.checks (redacted_input, input_type, verdict, score_band, explanation) values ('secret content', 'text', 'high_risk', 'high', '{"summary":"secret"}')`);
       await q(`insert into public.incidents (title, incident_type) values ('B private incident', 'other')`);
       const consents = await q(`select purpose from public.user_consents`);
       expect(consents).toEqual([{ purpose: 'family_sharing' }]);
