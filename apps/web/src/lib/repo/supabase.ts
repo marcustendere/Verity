@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { DEFAULT_SETTINGS, type CaseworkerState, type CheckRecord, type EvidenceItem, type FamilyScope, type Incident, type IncidentEvent, type Settings } from '@verity/core';
+import { DEFAULT_SETTINGS, type TrustGraph, type CaseworkerState, type CheckRecord, type EvidenceItem, type FamilyScope, type Incident, type IncidentEvent, type Settings } from '@verity/core';
 import { randomToken, safeFileName, sha256Hex } from '@verity/security';
 import type { AuditView, CreateIncidentInput, EventType, EvidenceUpload, FamilyOverview, NewCheck, Repository, UpdateIncidentInput } from './types';
 
@@ -18,7 +18,7 @@ const toIncident = (r: Row): Incident => ({
 });
 const toCheck = (r: Row): CheckRecord => ({
   id: r.id as string, ownerId: r.owner_id as string, incidentId: (r.incident_id as string) ?? null, inputType: r.input_type as CheckRecord['inputType'],
-  redactedInput: r.redacted_input as string, verdict: r.verdict as CheckRecord['verdict'], scoreBand: r.score_band as CheckRecord['scoreBand'],
+  redactedInput: r.redacted_input as string, verdict: r.verdict as CheckRecord['verdict'], status: (r.status as CheckRecord['status']) ?? 'completed', confidence: (r.confidence as CheckRecord['confidence']) ?? 'low', severity: (r.severity as CheckRecord['severity']) ?? 'low',
   explanation: r.explanation as CheckRecord['explanation'], createdAt: r.created_at as string,
 });
 const toEvent = (r: Row): IncidentEvent => ({
@@ -74,10 +74,22 @@ export class SupabaseRepository implements Repository {
     const row = must(
       await this.db.from('checks').insert({
         owner_id: this.uid, incident_id: input.incidentId, input_type: input.inputType, redacted_input: input.redactedInput, verdict: input.verdict,
-        score_band: input.scoreBand, explanation: input.explanation, expires_at: new Date(Date.now() + input.retentionDays * 86_400_000).toISOString(),
+        status: input.status, confidence: input.confidence, severity: input.severity, explanation: input.explanation, expires_at: new Date(Date.now() + input.retentionDays * 86_400_000).toISOString(),
       }).select('*').single(),
     );
-    return toCheck(row as Row);
+    const check = toCheck(row as Row);
+    await this.persistAssessment(check);
+    return check;
+  }
+  /** Writes the structured assessment and its findings (v2 tables). Failures do not block the check. */
+  private async persistAssessment(check: CheckRecord) {
+    const a = check.explanation;
+    const ins = await this.db.from('assessments').insert({ owner_id: this.uid, check_id: check.id, status: a.status, verdict: a.verdict, risk_score: a.riskScore, confidence: a.confidence, severity: a.severity, source_reliability: a.sourceReliability, freshness: a.freshness, summary: a.summary.slice(0, 1000), engine_versions: a.engineVersions }).select('id').single();
+    if (ins.error || !ins.data) return;
+    const aid = (ins.data as Row).id as string;
+    if (a.findings.length) {
+      await this.db.from('findings').insert(a.findings.map((f) => ({ assessment_id: aid, owner_id: this.uid, signal_id: f.signalId, category: f.category, description: f.description.slice(0, 1000), strength: f.strength, evidence_refs: f.evidenceIds, source_ids: f.sourceIds, confidence: f.confidence, freshness: f.freshness, assertion: f.assertion, rule_version: f.ruleVersion, observed_at: f.observedAt, expires_at: f.expiresAt })));
+    }
   }
   async listChecks(limit = 50) {
     return (must(await this.db.from('checks').select('*').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(limit)) as Row[]).map(toCheck);
@@ -180,6 +192,43 @@ export class SupabaseRepository implements Repository {
     const r = must(await this.db.from('caseworker_sessions').select('*').eq('id', id).maybeSingle()) as Row | null;
     if (!r) return null;
     return { sessionId: r.id as string, scenario: r.scenario as CaseworkerState['scenario'], answers: r.answers as CaseworkerState['answers'], incidentId: (r.incident_id as string) ?? null, initialCheckId: (r.initial_check_id as string) ?? null, createdAt: r.created_at as string, updatedAt: r.updated_at as string };
+  }
+
+  async saveTrustGraph(checkId: string, graph: TrustGraph) {
+    const assessment = (await this.db.from('assessments').select('id').eq('check_id', checkId).maybeSingle()).data as Row | null;
+    const ids = new Map<string, string>();
+    for (const e of graph.entities) {
+      const hash = await sha256Hex(new TextEncoder().encode(`${e.type}:${e.value}`));
+      const existing = (await this.db.from('entities').select('id').eq('owner_id', this.uid).eq('entity_type', e.type).eq('value_sha256', hash).maybeSingle()).data as Row | null;
+      if (existing) {
+        ids.set(e.key, existing.id as string);
+        await this.db.from('entities').update({ last_seen: new Date().toISOString() }).eq('id', existing.id as string);
+      } else {
+        const r = await this.db.from('entities').insert({ owner_id: this.uid, entity_type: e.type, canonical_value: e.value.slice(0, 512), value_sha256: hash, display_label: e.label.slice(0, 200), attributes: { checkId } }).select('id').single();
+        if (!r.error && r.data) ids.set(e.key, (r.data as Row).id as string);
+      }
+    }
+    const rows = graph.edges
+      .filter((x) => ids.has(x.subject) && ids.has(x.object))
+      .map((x) => ({ owner_id: this.uid, subject_id: ids.get(x.subject), predicate: x.predicate, object_id: ids.get(x.object), source_id: x.provenance, evidence_refs: x.evidenceIds, assessment_id: assessment?.id ?? null, observed_at: x.observedAt, valid_until: x.validUntil, confidence: x.confidence, verification: x.verification === 'verified' ? 'observed' : x.verification, assertion: x.assertion === 'fact' ? 'observation' : x.assertion, attributes: { checkId, note: x.note ?? null } }));
+    if (rows.length) await this.db.from('entity_relationships').insert(rows);
+  }
+  async getTrustGraph(checkId: string): Promise<TrustGraph | null> {
+    const rels = (await this.db.from('entity_relationships').select('*, s:subject_id(entity_type, canonical_value, display_label), o:object_id(entity_type, canonical_value, display_label)').contains('attributes', { checkId })).data as Row[] | null;
+    if (!rels?.length) return null;
+    const entities = new Map<string, TrustGraph['entities'][number]>();
+    const keyOf = (e: Row) => `${e.entity_type}:${e.canonical_value}`;
+    for (const r of rels) for (const side of [r.s as Row, r.o as Row]) entities.set(keyOf(side), { key: keyOf(side), type: side.entity_type as never, value: side.canonical_value as string, label: side.display_label as string });
+    return {
+      entities: [...entities.values()],
+      edges: rels.map((r) => ({ key: r.id as string, subject: keyOf(r.s as Row), predicate: r.predicate as never, object: keyOf(r.o as Row), provenance: r.source_id as string, evidenceIds: r.evidence_refs as string[], observedAt: r.observed_at as string, validUntil: (r.valid_until as string) ?? null, confidence: r.confidence as never, verification: r.verification as never, assertion: r.assertion as never, note: ((r.attributes as Row)?.note as string) ?? undefined })),
+    };
+  }
+  async previewInvitation(token: string) {
+    const r = await this.db.rpc('preview_family_invitation', { invite_token: token });
+    const row = (r.data as Row[] | null)?.[0];
+    if (r.error || !row) return null;
+    return { groupName: row.group_name as string, inviteeLabel: row.invitee_label as string, role: row.role as string, scopes: row.scopes as FamilyScope[], expiresAt: row.expires_at as string };
   }
 
   async getFamily(): Promise<FamilyOverview> {

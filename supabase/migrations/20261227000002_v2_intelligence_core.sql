@@ -38,7 +38,10 @@ create table public.sources (
 );
 insert into public.sources (id, name, kind, reliability, authoritative) values
   ('src.verity.rules', 'VERITY deterministic rules', 'rule_engine', 'medium', false),
-  ('src.verity.patterns', 'VERITY pattern library (illustrative templates)', 'pattern_library', 'low', false)
+  ('src.verity.patterns', 'VERITY pattern library (illustrative templates)', 'pattern_library', 'low', false),
+  ('src.verity.url-inspector', 'VERITY isolated URL inspector', 'url_inspector', 'medium', false),
+  ('src.provider.google-safe-browsing', 'Google Safe Browsing', 'reputation_provider', 'high', true),
+  ('src.provider.verity-demo-blocklist', 'VERITY demo blocklist (reserved test domains)', 'demo_fixture', 'low', false)
 on conflict (id) do nothing;
 
 -- ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type CaseworkerState, type CheckRecord, type EvidenceItem, type FamilyScope, type Incident, type IncidentEvent, type Settings } from '@verity/core';
+import { DEFAULT_SETTINGS, type TrustGraph, type CaseworkerState, type CheckRecord, type EvidenceItem, type FamilyScope, type Incident, type IncidentEvent, type Settings } from '@verity/core';
 import { randomToken, safeFileName, sha256Hex, signToken } from '@verity/security';
 import type { AuditView, CreateIncidentInput, EventType, EvidenceUpload, FamilyInvitationView, FamilyOverview, NewCheck, Repository, UpdateIncidentInput } from './types';
 
@@ -35,10 +35,11 @@ export interface MemoryData {
   invitations: Invitation[];
   consents: { id: string; userId: string; purpose: string; version: string; grantedAt: string; revokedAt: string | null }[];
   audit: (AuditView & { actorId: string | null })[];
+  graphs: { checkId: string; ownerId: string; graph: TrustGraph }[];
 }
 
 export function emptyData(): MemoryData {
-  return { settings: {}, checks: [], incidents: [], events: [], evidence: [], blobs: {}, caseworker: [], groups: [], memberships: [], invitations: [], consents: [], audit: [] };
+  return { settings: {}, checks: [], incidents: [], events: [], evidence: [], blobs: {}, caseworker: [], groups: [], memberships: [], invitations: [], consents: [], audit: [], graphs: [] };
 }
 
 export interface MemoryStore {
@@ -106,7 +107,9 @@ export class MemoryRepository implements Repository {
       inputType: input.inputType,
       redactedInput: input.redactedInput,
       verdict: input.verdict,
-      scoreBand: input.scoreBand,
+      status: input.status,
+      confidence: input.confidence,
+      severity: input.severity,
       explanation: input.explanation,
       createdAt,
       expiresAt: new Date(this.now().getTime() + input.retentionDays * 86_400_000).toISOString(),
@@ -130,6 +133,7 @@ export class MemoryRepository implements Repository {
   async deleteCheck(id: string) {
     const before = this.d.checks.length;
     this.d.checks = this.d.checks.filter((c) => !(c.id === id && c.ownerId === this.uid));
+    this.d.graphs = this.d.graphs.filter((g) => !(g.checkId === id && g.ownerId === this.uid));
     this.store.save();
     return this.d.checks.length < before;
   }
@@ -243,6 +247,23 @@ export class MemoryRepository implements Repository {
     return state;
   }
 
+  async saveTrustGraph(checkId: string, graph: TrustGraph) {
+    if (!this.d.checks.some((c) => c.id === checkId && c.ownerId === this.uid)) return;
+    this.d.graphs = this.d.graphs.filter((g) => g.checkId !== checkId);
+    this.d.graphs.push({ checkId, ownerId: this.uid, graph });
+    this.store.save();
+  }
+  async getTrustGraph(checkId: string) {
+    return this.d.graphs.find((g) => g.checkId === checkId && g.ownerId === this.uid)?.graph ?? null;
+  }
+  async previewInvitation(token: string) {
+    const hash = await sha256Hex(new TextEncoder().encode(token));
+    const inv = this.d.invitations.find((i) => i.tokenHash === hash && !i.revokedAt && !i.acceptedAt && i.expiresAt > this.t());
+    if (!inv) return null;
+    const g = this.d.groups.find((x) => x.id === inv.groupId);
+    return { groupName: g?.name ?? 'Family group', inviteeLabel: inv.inviteeLabel, role: inv.role, scopes: inv.scopes, expiresAt: inv.expiresAt };
+  }
+
   async getFamily(): Promise<FamilyOverview> {
     const owned = this.d.groups.find((g) => g.ownerId === this.uid) ?? null;
     const name = (uid: string) => this.d.settings[uid]?.displayName || 'Family member';
@@ -251,7 +272,7 @@ export class MemoryRepository implements Repository {
       ? this.d.memberships
           .filter((m) => m.groupId === owned.id && m.userId !== this.uid && m.consentedAt && !m.revokedAt)
           .map((m) => {
-            const highRisk = this.d.checks.filter((c) => c.ownerId === m.userId && c.verdict === 'likely_malicious');
+            const highRisk = this.d.checks.filter((c) => c.ownerId === m.userId && (c.verdict === 'high_risk' || c.verdict === 'confirmed_threat'));
             return {
               membershipId: m.id,
               displayName: name(m.userId),
@@ -352,6 +373,7 @@ export class MemoryRepository implements Repository {
       format: 'verity-export-v1',
       settings: await this.getSettings(),
       checks: await this.listChecks(10_000),
+      trustGraphs: this.d.graphs.filter((g) => g.ownerId === this.uid),
       incidents: await Promise.all(incidents.map(async (i) => ({ ...i, events: await this.listEvents(i.id), evidence: await this.listEvidence(i.id) }))),
       family: await this.getFamily(),
       consents: this.d.consents.filter((c) => c.userId === this.uid),
@@ -368,6 +390,7 @@ export class MemoryRepository implements Repository {
     this.d.events = this.d.events.filter((x) => !myIncidents.has(x.incidentId));
     this.d.incidents = this.d.incidents.filter((x) => x.ownerId !== uid);
     this.d.checks = this.d.checks.filter((x) => x.ownerId !== uid);
+    this.d.graphs = this.d.graphs.filter((x) => x.ownerId !== uid);
     this.d.caseworker = this.d.caseworker.filter((x) => x.ownerId !== uid);
     this.d.invitations = this.d.invitations.filter((x) => !myGroups.has(x.groupId));
     this.d.memberships = this.d.memberships.filter((x) => x.userId !== uid && !myGroups.has(x.groupId));

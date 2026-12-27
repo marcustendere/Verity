@@ -49,10 +49,11 @@ export const font = {
 } as const;
 
 export const verdictTone: Record<Verdict, { bg: string; fg: string; border: string; icon: string }> = {
-  likely_malicious: { bg: colors.dangerBg, fg: colors.dangerFg, border: colors.dangerBorder, icon: '⛔' },
+  confirmed_threat: { bg: colors.dangerBg, fg: colors.dangerFg, border: colors.dangerBorder, icon: '⛔' },
+  high_risk: { bg: colors.dangerBg, fg: colors.dangerFg, border: colors.dangerBorder, icon: '⚠️' },
   suspicious: { bg: colors.warningBg, fg: colors.warningFg, border: colors.warningBorder, icon: '⚠️' },
-  unclear: { bg: colors.neutralBg, fg: colors.neutralFg, border: colors.neutralBorder, icon: '❔' },
-  no_significant_indicators: { bg: colors.calmBg, fg: colors.calmFg, border: colors.calmBorder, icon: '✓' },
+  no_known_threat: { bg: colors.calmBg, fg: colors.calmFg, border: colors.calmBorder, icon: '✓' },
+  unable_to_assess: { bg: colors.neutralBg, fg: colors.neutralFg, border: colors.neutralBorder, icon: '❔' },
 };
 
 /** Generates the CSS custom properties consumed by the web app's stylesheet. */

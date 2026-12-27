@@ -1,3 +1,4 @@
+import type { TrustGraph } from '@verity/core';
 import type {
   CaseworkerState, CheckRecord, EvidenceItem, FamilyScope, Incident, IncidentEvent, Settings,
 } from '@verity/core';
@@ -86,6 +87,10 @@ export interface Repository {
   saveCaseworker(state: CaseworkerState, completed: boolean): Promise<void>;
   getCaseworker(id: string): Promise<CaseworkerState | null>;
 
+  saveTrustGraph(checkId: string, graph: TrustGraph): Promise<void>;
+  getTrustGraph(checkId: string): Promise<TrustGraph | null>;
+
+  previewInvitation(token: string): Promise<{ groupName: string; inviteeLabel: string; role: string; scopes: FamilyScope[]; expiresAt: string } | null>;
   getFamily(): Promise<FamilyOverview>;
   createFamilyGroup(name: string): Promise<{ id: string; name: string }>;
   createInvitation(input: { inviteeLabel: string; role: 'guardian' | 'member'; scopes: FamilyScope[] }): Promise<{ invitation: FamilyInvitationView; token: string } | null>;
