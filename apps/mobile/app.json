@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "VERITY",
+    "slug": "verity",
+    "scheme": "verity",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android"],
+    "ios": { "bundleIdentifier": "uk.verity.app", "supportsTablet": true, "infoPlist": { "ITSAppUsesNonExemptEncryption": false } },
+    "android": { "package": "uk.verity.app", "permissions": [] },
+    "plugins": ["expo-router"],
+    "experiments": { "typedRoutes": false },
+    "extra": { "eas": { "projectId": "" } }
+  }
+}

@@ -80,6 +80,15 @@ export function route<P = Record<string, string>>(
   };
 }
 
+/** Public origin for links we generate (invitations, signed URLs). Prefers NEXT_PUBLIC_APP_URL. */
+export function publicOrigin(req: Request): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL;
+  if (configured) return configured.replace(/\/$/, '');
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  const proto = req.headers.get('x-forwarded-proto') ?? new URL(req.url).protocol.replace(':', '');
+  return host ? `${proto}://${host}` : new URL(req.url).origin;
+}
+
 export async function parseJson<T extends ZodType>(req: Request, schema: T): Promise<z.output<T>> {
   let body: unknown;
   try {
