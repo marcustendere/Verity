@@ -1,0 +1,67 @@
+name: Intelligence refresh
+
+# Bounded, scheduled intelligence jobs (ingest → ct_watch → enrich → cluster → scenario_rank → expire).
+# Ingestion only happens when Supabase secrets are configured; otherwise the run exits early
+# without touching any feed. Third-party feed data is never committed or uploaded as an
+# artifact (this repository is public), and logs contain counts only, never indicators.
+on:
+  schedule:
+    - cron: '*/15 * * * *'   # fast tier: abuse.ch URLhaus/ThreatFox (need ABUSECH_AUTH_KEY) + CT lookalike watch
+    - cron: '7 * * * *'      # hourly tier: GOV.UK, NCSC, PhishTank (key), FCA (permission) + enrich/cluster/rank/expire
+    - cron: '23 */2 * * *'   # bi-hourly tier: PhishStats (anonymous quota 50/day; data refresh ~90 min)
+  workflow_dispatch:
+    inputs:
+      schedule:
+        description: 'Tier to run (fast | hourly | bihourly | all)'
+        default: 'all'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: intel-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ABUSECH_AUTH_KEY: ${{ secrets.ABUSECH_AUTH_KEY }}
+      PHISHTANK_APP_KEY: ${{ secrets.PHISHTANK_APP_KEY }}
+      PHISHSTATS_API_KEY: ${{ secrets.PHISHSTATS_API_KEY }}
+      FCA_REUSE_PERMISSION: ${{ vars.FCA_REUSE_PERMISSION }}
+      TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - name: Check configuration
+        id: cfg
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::Skipping intelligence refresh: SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY secrets are not configured."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+          case "${{ github.event.schedule }}" in
+            '*/15 * * * *') echo "tier=fast" >> "$GITHUB_OUTPUT"; echo "jobs=ingest,ct_watch,expire" >> "$GITHUB_OUTPUT" ;;
+            '7 * * * *') echo "tier=hourly" >> "$GITHUB_OUTPUT"; echo "jobs=ingest,enrich,cluster,scenario_rank,expire" >> "$GITHUB_OUTPUT" ;;
+            '23 */2 * * *') echo "tier=bihourly" >> "$GITHUB_OUTPUT"; echo "jobs=ingest,enrich" >> "$GITHUB_OUTPUT" ;;
+            *) echo "tier=${{ github.event.inputs.schedule || 'all' }}" >> "$GITHUB_OUTPUT"; echo "jobs=ingest,ct_watch,enrich,cluster,scenario_rank,expire" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.enabled == 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.cfg.outputs.enabled == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.enabled == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        if: steps.cfg.outputs.enabled == 'true'
+      - name: Run intelligence jobs
+        if: steps.cfg.outputs.enabled == 'true'
+        run: pnpm intel:refresh --schedule=${{ steps.cfg.outputs.tier }} --jobs=${{ steps.cfg.outputs.jobs }} --ct-tiles=256

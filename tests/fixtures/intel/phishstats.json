@@ -1,0 +1,7 @@
+[
+  {"id":11939266,"url":"https://royalmail-redelivery.example/pay","redirect_url":"https://royalmail-redelivery.example/pay","ip":"192.0.2.10","countrycode":null,"asn":"AS64500","isp":"TEST-NET","title":"Royal Mail","date":"2026-12-27T22:00:00.000Z","date_update":"2026-12-27T22:00:00.000Z","hash":"x","score":8.4,"host":"royalmail-redelivery.example","domain":"royalmail-redelivery.example","tld":"example","domain_registered_n_days_ago":2},
+  {"id":11939265,"url":"https://login-bank.test/verify?id=1","ip":"192.0.2.11","asn":"AS64500","title":null,"date":"2026-12-27T21:00:00.000Z","score":5,"host":"login-bank.test","domain_registered_n_days_ago":null},
+  {"id":11939264,"url":"https://site-123.weebly.com/","ip":"192.0.2.12","asn":"AS64501","date":"2026-12-27T20:00:00.000Z","score":6},
+  {"id":11939263,"url":"https://royalmail-redelivery.example/pay","ip":"192.0.2.10","asn":"AS64500","date":"2026-12-27T19:00:00.000Z","score":8},
+  {"id":11939262,"url":"not a url","date":"2026-12-27T19:00:00.000Z","score":9}
+]

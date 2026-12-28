@@ -1,0 +1,5 @@
+{"query_status":"ok","data":[
+ {"id":"1600001","ioc":"https://c2.example/gate.php","threat_type":"botnet_cc","ioc_type":"url","malware_printable":"TestBot","confidence_level":100,"first_seen":"2026-12-27 23:10:00 UTC"},
+ {"id":"1600002","ioc":"evil-c2.test","threat_type":"botnet_cc","ioc_type":"domain","malware_printable":"TestBot","confidence_level":50,"first_seen":"2026-12-27 22:10:00 UTC"},
+ {"id":"1600003","ioc":"203.0.113.5:443","threat_type":"botnet_cc","ioc_type":"ip:port","malware_printable":"TestBot","confidence_level":75,"first_seen":"2026-12-27 21:10:00 UTC"}
+]}

@@ -7,5 +7,5 @@
   "types": "src/index.ts",
   "exports": { ".": "./src/index.ts" },
   "scripts": { "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@verity/core": "workspace:*", "@verity/security": "workspace:*", "zod": "4.6.7" }
+  "dependencies": { "@verity/core": "workspace:*", "@verity/security": "workspace:*", "tldts": "7.6.10", "zod": "4.6.7" }
 }

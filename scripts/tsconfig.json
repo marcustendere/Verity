@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "types": ["node"],
+    "paths": {
+      "@verity/core": ["packages/core/src/index.ts"],
+      "@verity/security": ["packages/security/src/index.ts"],
+      "@verity/intelligence": ["packages/intelligence/src/index.ts"]
+    }
+  },
+  "include": ["*.mts"]
+}

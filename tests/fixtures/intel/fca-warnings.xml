@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xml:base="https://www.fca.org.uk/">
+  <channel>
+    <title>Financial Conduct Authority (FCA)</title>
+    <link>https://www.fca.org.uk/</link>
+    <item>
+  <title>Example Capital (new)</title>
+  <link>https://www.fca.org.uk/news/warnings/example-capital</link>
+  <description>
+&lt;warned_type&gt;Unauthorized&lt;/warned_type&gt;This firm may be providing or promoting financial services or products without our permission.
+            Unauthorised firm details
+  Name: Example Capital
+
+  Address: 1 Test Street, London, UNITED KINGDOM
+  Email: support@examplecapital.example
+
+  Website: &lt;warned&gt;https://examplecapital.example/&lt;/warned&gt;
+  Telephone: +44 20 7946 0001
+Some firms may give incorrect contact details including postal addresses, telephone numbers and email addresses.
+            What this means for you
+If you deal with this firm, you won't have access to the Financial Ombudsman Service.</description>
+  <pubDate>Thursday, December 24, 2026 - 10:00</pubDate>
+    </item>
+    <item>
+  <title>clone-firm.example (clone of FCA authorised firms) (new)</title>
+  <link>https://www.fca.org.uk/news/warnings/clone-firm-example</link>
+  <description>
+&lt;warned_type&gt;Clone&lt;/warned_type&gt;Fraudsters copy the details of firms we authorise.
+Clone firm details Fraudsters are using the following details to scam people: Name: clone-firm.example (clone of FCA authorised firms) Email: support@clone-firm.example Website: https://clone-firm.example/ Scammers may give out other false details.
+FCA authorised firm details This is the genuine, authorised firm that the fraudsters are claiming to work for. The correct details are: Firm Name: Genuine Ltd Telephone: +442079460002 Email: support@genuine.example Website: https://genuine.example/ What this means for you</description>
+  <pubDate>Thursday, December 24, 2026 - 10:10</pubDate>
+    </item>
+  </channel>
+</rss>

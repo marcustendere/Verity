@@ -52,6 +52,14 @@ export interface ProviderObservation {
   responseMs?: number;
   detail?: string;
   isDemo?: boolean;
+  /**
+   * Epistemic status of the listing. Defaults to 'verified' for non-demo
+   * providers. Early-warning sources (e.g. Certificate Transparency lookalikes)
+   * pass 'inference' so they can never be presented as verified facts.
+   */
+  assertion?: 'observation' | 'inference' | 'allegation' | 'verified';
+  /** Stable source id (e.g. src.feed.phishstats). Derived from the name when absent. */
+  sourceId?: string;
 }
 
 export interface AssessOptions {
@@ -324,11 +332,12 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
   const obs = options.observations ?? [];
   const configured = options.providersConfigured ?? [];
   let confirmedByAuthority = false;
-  const providerSourceId = (o: ProviderObservation) => `src.provider.${o.provider.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  const providerSourceId = (o: ProviderObservation) => o.sourceId ?? `src.provider.${o.provider.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   for (const o of obs) {
     const fresh = !o.expiresAt || new Date(o.expiresAt) > nowDate;
     if (o.verdict === 'malicious' || o.verdict === 'suspicious') {
-      if (o.verdict === 'malicious' && !o.isDemo && fresh) confirmedByAuthority = true;
+      const assertion = o.assertion ?? (o.isDemo ? 'allegation' : 'verified');
+      if (o.verdict === 'malicious' && !o.isDemo && fresh && assertion === 'verified') confirmedByAuthority = true;
       push(ctx, {
         id: `provider.${o.verdict}`,
         type: 'provider',
@@ -341,7 +350,7 @@ export function assess(inputType: InputType, rawContent: string, options: Assess
         reliability: o.isDemo ? 'low' : 'high',
         observedAt: o.retrievedAt,
         expiresAt: o.expiresAt ?? null,
-        assertion: o.isDemo ? 'allegation' : 'verified',
+        assertion,
         category: 'other',
       });
     } else if (o.verdict === 'clean') {

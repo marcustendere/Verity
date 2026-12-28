@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xml:lang="en-US" xmlns="http://www.w3.org/2005/Atom">
+  <id>tag:www.gov.uk,2005:/search/news-and-communications</id>
+  <title>News and communications</title>
+  <updated>2026-12-26T00:01:00+00:00</updated>
+  <entry>
+    <id>tag:www.gov.uk,2005:/government/news/self-assessment-scams</id>
+    <updated>2026-11-17T10:30:00+00:00</updated>
+    <link rel="alternate" type="text/html" href="https://www.gov.uk/government/news/self-assessment-scams"/>
+    <title>Nearly 2,000 Self Assessment scams reported</title>
+    <summary type="html">HMRC warns customers about tax refund texts and emails ahead of the 31 January deadline.</summary>
+  </entry>
+  <entry>
+    <id>tag:www.gov.uk,2005:/government/news/meat-fraud</id>
+    <updated>2026-12-23T14:00:00+00:00</updated>
+    <link rel="alternate" type="text/html" href="https://www.gov.uk/government/news/meat-fraud"/>
+    <title>Man pleads guilty after food fraud investigation</title>
+    <summary type="html">Food fraud case at a meat supplier.</summary>
+  </entry>
+</feed>

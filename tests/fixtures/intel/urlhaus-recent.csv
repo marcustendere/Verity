@@ -1,0 +1,7 @@
+################################################################
+# abuse.ch URLhaus Database Dump (CSV - recent URLs)           #
+# Last updated: 2026-12-28 00:40:02 (UTC)                      #
+################################################################
+# id,dateadded,url,url_status,last_online,threat,tags,urlhaus_link,reporter
+"3700001","2026-12-28 00:35:10","http://198.51.100.7:8080/bins/x.sh","online","2026-12-28 00:35:10","malware_download","elf,mirai","https://urlhaus.abuse.ch/url/3700001/","tester"
+"3700002","2026-12-28 00:30:00","https://payload.example/update.apk","offline","","malware_download","apk,android","https://urlhaus.abuse.ch/url/3700002/","tester"

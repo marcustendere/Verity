@@ -1,0 +1,4 @@
+[
+ {"phish_id":9000001,"url":"https://paypal-account-check.example/signin","phish_detail_url":"http://www.phishtank.com/phish_detail.php?phish_id=9000001","submission_time":"2026-12-27T20:00:00+00:00","verified":"yes","verification_time":"2026-12-27T20:30:00+00:00","online":"yes","target":"PayPal","details":[]},
+ {"phish_id":9000002,"url":"https://other.test/","submission_time":"2026-12-27T19:00:00+00:00","verified":"no","verification_time":null,"online":"yes","target":"Other","details":[]}
+]

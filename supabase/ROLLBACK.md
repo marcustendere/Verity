@@ -31,3 +31,20 @@ Data loss: Trust Graph, assessments/findings and campaign candidates are dropped
 
 Rolling back the core migration removes all VERITY data. Only do this on a
 disposable database: `supabase db reset`.
+
+## 20261228000001 (intelligence feeds)
+
+```sql
+drop function if exists public.intel_link_lookalikes(jsonb);
+drop function if exists public.intel_corroborate();
+drop function if exists public.intel_expire(timestamptz);
+drop view if exists public.intel_source_health;
+drop table if exists public.intel_job_runs, public.intel_clusters, public.intel_scenarios, public.intel_advisories, public.intel_source_runs, public.intel_feed_state;
+drop index if exists public.observations_upsert_key, public.observations_domain_hash_idx, public.observations_expiry_idx;
+alter table public.intelligence_observations drop constraint if exists early_warning_is_inference;
+alter table public.intelligence_observations drop column if exists display_value, drop column if exists domain_hash, drop column if exists retrieved_at, drop column if exists brand_id, drop column if exists assertion, drop column if exists category;
+delete from public.sources where kind in ('indicator_feed','advisory_feed','ct_log','registry_lookup');
+alter table public.sources drop column if exists redistribution, drop column if exists use_policy;
+alter table public.sources drop constraint if exists sources_kind_check;
+alter table public.sources add constraint sources_kind_check check (kind in ('rule_engine','reputation_provider','demo_fixture','user_report','pattern_library','url_inspector','official_guidance'));
+```
