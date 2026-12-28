@@ -80,7 +80,13 @@ describe('signed tokens', () => {
   });
   it('rejects tampering and wrong secrets', async () => {
     const t = await signToken({ id: 'e1' }, secret, 60);
-    expect(await verifyToken(t.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), secret)).toBeNull();
+    // Tamper a character in the middle of the signature (the final base64url char can carry only padding bits).
+    const [body, sig] = t.split('.') as [string, string];
+    const mid = Math.floor(sig.length / 2);
+    const tampered = `${body}.${sig.slice(0, mid)}${sig[mid] === 'A' ? 'B' : 'A'}${sig.slice(mid + 1)}`;
+    expect(await verifyToken(tampered, secret)).toBeNull();
+    const forgedBody = `${body.slice(0, -2)}${body.endsWith('A') ? 'B' : 'A'}${body.slice(-1)}.${sig}`;
+    expect(await verifyToken(forgedBody, secret)).toBeNull();
     expect(await verifyToken(t, 'another-secret-of-16-chars')).toBeNull();
     expect(randomToken().length).toBeGreaterThan(20);
   });
