@@ -752,3 +752,16 @@ details summary {
     padding-bottom: var(--s-xl);
   }
 }
+
+/* Data tables (ops). */
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--c-slate200);
+}

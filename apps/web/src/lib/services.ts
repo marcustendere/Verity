@@ -1,8 +1,9 @@
 import 'server-only';
 import { lookup } from 'node:dns/promises';
 import type { InputType } from '@verity/core';
-import { DemoBlocklistProvider, DeterministicExplainer, GoogleSafeBrowsingProvider, OpenAICompatibleExplainer, runAssessment, type Explainer, type ReputationProvider } from '@verity/intelligence';
+import { DemoBlocklistProvider, DeterministicExplainer, FeedCacheProvider, GoogleSafeBrowsingProvider, OpenAICompatibleExplainer, runAssessment, type Explainer, type ReputationProvider } from '@verity/intelligence';
 import { serverEnv } from './env';
+import { currentIndex } from './intel';
 
 const resolve = async (host: string) => (await lookup(host, { all: true })).map((a) => a.address);
 
@@ -11,6 +12,8 @@ export function configuredProviders(): ReputationProvider[] {
   const providers: ReputationProvider[] = [];
   if (env.urlIntelligenceApiKey) providers.push(new GoogleSafeBrowsingProvider(env.urlIntelligenceApiKey, resolve));
   if (env.mode === 'demo') providers.push(new DemoBlocklistProvider());
+  // Local hash index over ingested feeds: O(1), no network in the request path.
+  if (currentIndex()?.size) providers.push(new FeedCacheProvider(currentIndex));
   return providers;
 }
 
@@ -32,6 +35,7 @@ export function dependencyStatus() {
     dataStore: env.mode === 'supabase' ? 'supabase' : 'local-demo-memory',
     auth: env.mode === 'supabase' ? 'supabase-auth' : 'demo-signed-cookie',
     reputation: env.urlIntelligenceApiKey ? 'google-safe-browsing' : env.mode === 'demo' ? 'demo-blocklist-only' : 'not-configured',
+    feedCache: currentIndex()?.size ? `local-index:${currentIndex()!.size}` : 'empty',
     ai: env.aiApiKey && env.aiProvider === 'openai-compatible' ? `openai-compatible:${env.aiModel}` : 'deterministic-only',
     accountDeletion: env.mode === 'demo' || env.supabaseServiceRoleKey ? 'available' : 'needs-service-role-key',
   };

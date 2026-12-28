@@ -2,12 +2,24 @@ import { RULESET_VERSION, OFFICIAL_RESOURCES, radarAdvisories } from '@verity/co
 import { route } from '@/lib/api';
 import { serverEnv } from '@/lib/env';
 import { dependencyStatus } from '@/lib/services';
+import { intelStatus } from '@/lib/intel';
 
 /** Restricted operations diagnostics. Admin role is separate from normal users. */
 export const GET = route(async ({ repo }) => {
   const env = serverEnv();
   await repo.audit('ops.view', 'ops', null, 'success');
+  const intel = await intelStatus();
   return {
+    intel: {
+      storage: intel.storage,
+      indexSize: intel.indexSize,
+      lastError: intel.lastError,
+      sources: intel.sourceCatalogue.map((c) => ({ ...c, health: intel.sources.find((h) => h.sourceId === c.id) ?? null, activeRecords: intel.counts[c.id] ?? 0 })),
+      notWired: intel.notWired,
+      jobs: intel.jobs,
+      clusters: intel.clusters,
+      scenarios: intel.scenarios.length,
+    },
     rulesetVersion: RULESET_VERSION,
     mode: env.mode,
     dependencies: dependencyStatus(),
