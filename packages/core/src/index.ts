@@ -14,3 +14,4 @@ export * from './export';
 export * from './pattern';
 export * from './graph';
 export * from './inspector';
+export * from './timeline';

@@ -307,13 +307,37 @@ p {
 .grid {
   display: grid;
   gap: var(--s-md);
+  /* minmax(0, 1fr): long unbreakable content (e.g. nowrap previews) must never widen the track. */
+  grid-template-columns: minmax(0, 1fr);
+}
+.grid > * {
+  min-width: 0;
+}
+.card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row-nowrap {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.row-nowrap > .grow {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 @media (min-width: 720px) {
   .grid-2 {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .grid-3 {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .row {

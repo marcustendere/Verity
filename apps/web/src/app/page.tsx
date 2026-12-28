@@ -58,9 +58,9 @@ export default function HomePage() {
               <ul className="list-plain">
                 {data.recentChecks.map((c) => (
                   <li key={c.id}>
-                    <Link href={`/checks/${c.id}`} className="row between" style={{ textDecoration: 'none', color: 'inherit' }}>
-                      <span style={{ minWidth: 0, flex: 1 }}>
-                        <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.redactedInput}</span>
+                    <Link href={`/checks/${c.id}`} className="row between row-nowrap" style={{ textDecoration: 'none', color: 'inherit' }}>
+                      <span className="grow">
+                        <span className="truncate" title={c.redactedInput}>{c.redactedInput}</span>
                         <span className="small muted">{formatDate(c.createdAt)}</span>
                       </span>
                       <VerdictBadge verdict={c.verdict} />

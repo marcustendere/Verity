@@ -65,9 +65,15 @@ function CaseworkerInner() {
   }
 
   async function saveToIncident() {
-    if (!plan || !scenario) return;
+    if (!plan || !scenario || saved) return;
     setBusy(true);
     try {
+      // When the session was started from an incident, the server already recorded a single
+      // 'caseworker_plan' event on completion, so posting a note here would duplicate it.
+      if (incidentId) {
+        setSaved(incidentId);
+        return;
+      }
       let id = incidentId;
       if (!id) {
         const r = await api<{ incident: { id: string } }>('/api/v1/incidents', { method: 'POST', json: { title: SCENARIO_LABELS[scenario].title, incidentType: INCIDENT_TYPE[scenario], summary: plan.headline, severity: plan.exposure.includes('money_lost') ? 'high' : 'medium', fromCheckId: checkId && !checkId.startsWith('ephemeral-') && !checkId.startsWith('local-') ? checkId : undefined } });

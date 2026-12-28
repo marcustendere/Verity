@@ -1,5 +1,6 @@
 import type { CheckRecord, EvidenceItem, Incident, IncidentEvent } from './schemas';
 import { VERDICT_COPY } from './engine';
+import { dedupeTimeline } from './timeline';
 
 export interface IncidentBundle {
   incident: Incident;
@@ -54,7 +55,7 @@ export function incidentToMarkdown(b: IncidentBundle, generatedAt = new Date()):
     i.summary || '_No summary written._',
     '',
     '## Timeline',
-    ...[...b.events]
+    ...dedupeTimeline([...b.events])
       .sort((x, y) => x.createdAt.localeCompare(y.createdAt))
       .map((e) => `- ${fmt(e.createdAt)} — ${describeEvent(e)}`),
     '',

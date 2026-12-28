@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import type { CheckRecord, EvidenceItem, Incident, IncidentEvent } from '@verity/core';
+import { dedupeTimeline } from '@verity/core';
 import { VerdictBadge } from '@/components/Assessment';
 import { BackLink, ConfirmButton, ErrorState, Notice, Skeleton } from '@/components/ui';
 import { api, formatBytes, formatDate } from '@/lib/client';
@@ -173,7 +174,7 @@ export default function IncidentPage() {
           </div>
         </form>
         <ol className="timeline">
-          {[...b.events].reverse().map((e) => (
+          {dedupeTimeline(b.events).reverse().map((e) => (
             <li key={e.id}>
               <div className="small muted">{formatDate(e.createdAt)}</div>
               <div style={{ whiteSpace: 'pre-wrap' }}>{describe(e)}</div>

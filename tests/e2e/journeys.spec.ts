@@ -72,6 +72,8 @@ test('onboarding → scan → caseworker → incident → evidence → export �
   await page.getByRole('button', { name: 'Save plan to this incident' }).click();
   await page.getByRole('button', { name: 'Open incident' }).click();
   await expect(page.getByText(/Caseworker plan:/).first()).toBeVisible();
+  // Saving the plan must produce exactly one timeline entry (regression: it used to appear twice).
+  await expect(page.getByText(/Caseworker plan:/)).toHaveCount(1);
 
   // Delete the incident
   await page.getByRole('button', { name: 'Delete incident' }).click();
