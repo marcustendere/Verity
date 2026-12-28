@@ -83,6 +83,7 @@ export default function SettingsPage() {
               <p>Signed in as <strong>{me.user.email}</strong>. Manage multi-factor authentication and sessions in your account provider settings.</p>
             )}
             <p className="small muted">Current session started on this device. Session ID is never shown or logged.</p>
+            <form method="post" action="/auth/signout"><button className="btn btn-secondary btn-sm">{me.user.mode === 'demo' ? 'End demo session on this browser' : 'Sign out'}</button></form>
             {me.user.isAdmin && <Link href="/ops">Operations console</Link>}
           </section>
 

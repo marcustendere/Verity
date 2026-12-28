@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ClientApiError } from '@/lib/client';
+import { Icon } from './Icon';
 
 export function Skeleton({ lines = 3, label = 'Loading' }: { lines?: number; label?: string }) {
   return (
@@ -15,10 +16,12 @@ export function Skeleton({ lines = 3, label = 'Loading' }: { lines?: number; lab
   );
 }
 
+const EMOJI_ICON: Record<string, string> = { '🔍': 'scan', '🗂': 'cases', '🔒': 'lock', '👪': 'family', '📡': 'radar', '🧭': 'compass' };
+
 export function EmptyState({ emoji, title, children, action }: { emoji: string; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="empty">
-      <span className="emoji" aria-hidden>{emoji}</span>
+      <span className="emoji" aria-hidden><Icon name={EMOJI_ICON[emoji] ?? 'shield'} size={34} /></span>
       <h3>{title}</h3>
       {children && <p>{children}</p>}
       {action && <div style={{ marginTop: 12 }}>{action}</div>}

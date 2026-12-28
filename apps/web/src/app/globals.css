@@ -156,7 +156,6 @@ p {
   font-weight: 600;
 }
 .bottom-nav .icon {
-  font-size: 1.25rem;
   line-height: 1;
 }
 .bottom-nav .check-tab .icon {
@@ -276,6 +275,25 @@ p {
 }
 .card + .card {
   margin-top: var(--s-md);
+}
+.grid > .card + .card,
+.grid > * + .card,
+.row > .card + .card {
+  margin-top: 0;
+}
+.show-mobile {
+  display: inline;
+}
+.hide-mobile {
+  display: none;
+}
+@media (min-width: 640px) {
+  .show-mobile {
+    display: none;
+  }
+  .hide-mobile {
+    display: inline;
+  }
 }
 .card-tight {
   padding: var(--s-md);
@@ -455,6 +473,7 @@ textarea:focus {
 
 /* ---------- Verdict & evidence ---------- */
 .verdict {
+  scroll-margin-top: 80px;
   border-radius: 16px;
   padding: var(--s-lg);
   border: 1px solid;
@@ -468,7 +487,15 @@ textarea:focus {
   margin: 0 0 6px;
 }
 .verdict-icon {
-  font-size: 1.3rem;
+  display: inline-grid;
+  place-items: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  font-size: 0.95rem;
+  font-weight: 800;
 }
 .band-scale {
   display: grid;
@@ -585,8 +612,9 @@ details summary {
   color: var(--c-slate600);
 }
 .empty .emoji {
-  font-size: 2rem;
-  display: block;
+  display: flex;
+  justify-content: center;
+  color: var(--c-teal600);
   margin-bottom: 6px;
 }
 .alert {

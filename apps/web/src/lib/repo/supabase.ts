@@ -87,6 +87,7 @@ export class SupabaseRepository implements Repository {
     const ins = await this.db.from('assessments').insert({ owner_id: this.uid, check_id: check.id, status: a.status, verdict: a.verdict, risk_score: a.riskScore, confidence: a.confidence, severity: a.severity, source_reliability: a.sourceReliability, freshness: a.freshness, summary: a.summary.slice(0, 1000), engine_versions: a.engineVersions }).select('id').single();
     if (ins.error || !ins.data) return;
     const aid = (ins.data as Row).id as string;
+    await this.db.from('outbox_events').insert({ owner_id: this.uid, event_type: 'assessment.updated', payload: { assessmentId: aid, checkId: check.id, verdict: a.verdict, status: a.status } });
     if (a.findings.length) {
       await this.db.from('findings').insert(a.findings.map((f) => ({ assessment_id: aid, owner_id: this.uid, signal_id: f.signalId, category: f.category, description: f.description.slice(0, 1000), strength: f.strength, evidence_refs: f.evidenceIds, source_ids: f.sourceIds, confidence: f.confidence, freshness: f.freshness, assertion: f.assertion, rule_version: f.ruleVersion, observed_at: f.observedAt, expires_at: f.expiresAt })));
     }

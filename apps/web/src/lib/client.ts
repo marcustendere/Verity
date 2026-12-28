@@ -21,6 +21,9 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   } catch {
     throw new ClientApiError(0, "You appear to be offline, or VERITY couldn't be reached. Check your connection and try again.", undefined, undefined, true);
   }
+  if (res.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/signin')) {
+    window.location.assign('/signin');
+  }
   if (!res.ok) {
     let body: { error?: { message?: string; correlationId?: string; fields?: Record<string, string[]> } } = {};
     try {

@@ -545,7 +545,7 @@ export function recommendActions(
       actions.push({ priority: 2, title: 'Report the email to the NCSC', description: `Forward it to ${r.email}. It's free and helps take scam sites down.`, officialUrl: r.url });
     } else if (inputType === 'text') {
       const r = resource('ncscReportText');
-      actions.push({ priority: 2, title: 'If it was a text, forward it to 7726', description: 'Forwarding to 7726 is free on most UK networks and helps your provider block the sender.', officialUrl: r.url, phone: r.phone });
+      actions.push({ priority: 2, title: 'If it was a text, forward it to 7726', description: 'Forward the text (do not call) to 7726. It is free on most UK networks and helps your provider block the sender.', officialUrl: r.url });
     }
     if (hasLink) {
       const r = resource('ncscReportWebsite');

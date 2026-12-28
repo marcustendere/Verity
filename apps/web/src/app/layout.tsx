@@ -33,7 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             </Link>
             <DesktopNav />
             <span className="spacer" />
-            <Link href="/check" className="btn btn-primary btn-sm">Check something suspicious</Link>
+            <Link href="/check" className="btn btn-primary btn-sm" aria-label="Check something suspicious"><span className="hide-mobile">Check something suspicious</span><span className="show-mobile">Check</span></Link>
           </div>
         </header>
         {env.mode === 'demo' && (

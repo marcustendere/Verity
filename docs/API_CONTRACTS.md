@@ -64,4 +64,4 @@ secrets are ever returned.
 ## Events
 
 `assessment.updated`, `intelligence.indicator.observed`, `campaign.candidate.created` have an
-`outbox_events` table and schema in the v2 migration. **Not yet emitted** by the app (deferred; see BUILD_REPORT).
+`outbox_events` table and schema in the v2 migration. `assessment.updated` is written in Supabase mode when a check is stored; the other two are not emitted yet and there is no consumer.
