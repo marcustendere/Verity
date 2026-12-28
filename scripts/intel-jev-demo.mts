@@ -28,6 +28,6 @@ const report = {
   deterministic: scenarios.map((s, i) => ({ rank: i + 1, id: s.id, title: s.title, score: s.score })),
   jev: ranked.map((s, i) => ({ rank: i + 1, id: s.id, title: s.title, jevScore: s.jevScore, deterministicScore: s.score, evidence: s.evidence.map((e) => `${e.kind}: ${e.detail}`) })),
 };
-for (const r of report.jev) console.log(`${String(r.rank).padStart(2)}. jev=${r.jevScore ?? '-'} det=${r.deterministicScore}  ${r.title}`);
-console.log(`rankSource=${report.rankSource} latency=${ms}ms`);
+for (const r of report.jev) console.info(`${String(r.rank).padStart(2)}. jev=${r.jevScore ?? '-'} det=${r.deterministicScore}  ${r.title}`);
+console.info(`rankSource=${report.rankSource} latency=${ms}ms`);
 if (out) writeFileSync(out, JSON.stringify(report, null, 2));

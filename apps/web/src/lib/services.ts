@@ -1,7 +1,7 @@
 import 'server-only';
 import { lookup } from 'node:dns/promises';
 import type { InputType } from '@verity/core';
-import { DemoBlocklistProvider, DeterministicExplainer, FeedCacheProvider, GoogleSafeBrowsingProvider, OpenAICompatibleExplainer, runAssessment, type Explainer, type ReputationProvider } from '@verity/intelligence';
+import { DemoBlocklistProvider, DeterministicExplainer, FeedCacheProvider, GoogleSafeBrowsingProvider, OpenAICompatibleExplainer, runAssessment, runAssessmentStaged, type Explainer, type ReputationProvider } from '@verity/intelligence';
 import { serverEnv } from './env';
 import { currentIndex } from './intel';
 
@@ -27,6 +27,11 @@ export function configuredExplainer(): Explainer {
 
 export function assessContent(inputType: InputType, content: string) {
   return runAssessment(inputType, content, { providers: configuredProviders(), explainer: configuredExplainer() });
+}
+
+/** Low-latency path: local checks inline, remote enrichment awaited only up to the budget. */
+export function assessContentStaged(inputType: InputType, content: string, historyMatches?: import('@verity/core').PatternMatch[]) {
+  return runAssessmentStaged(inputType, content, { providers: configuredProviders(), explainer: configuredExplainer(), historyMatches, budgetMs: Number(process.env.VERITY_SCAN_BUDGET_MS ?? 250) });
 }
 
 export function dependencyStatus() {

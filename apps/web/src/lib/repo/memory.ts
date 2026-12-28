@@ -123,6 +123,13 @@ export class MemoryRepository implements Repository {
     this.purgeExpired();
     return this.d.checks.filter((c) => c.ownerId === this.uid).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit).map(({ expiresAt: _e, ...c }) => c);
   }
+  async updateCheckAssessment(id: string, a: CheckRecord['explanation']) {
+    const c = this.d.checks.find((x) => x.id === id && x.ownerId === this.uid);
+    if (!c) return false;
+    Object.assign(c, { verdict: a.verdict, status: a.status, confidence: a.confidence, severity: a.severity, explanation: a });
+    this.store.save();
+    return true;
+  }
   async getCheck(id: string) {
     this.purgeExpired();
     const c = this.d.checks.find((x) => x.id === id && x.ownerId === this.uid);

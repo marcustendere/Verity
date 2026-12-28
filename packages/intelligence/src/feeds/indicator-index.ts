@@ -72,6 +72,7 @@ function push<K, V>(m: Map<K, V[]>, k: K, v: V) {
 export class FeedCacheProvider implements ReputationProvider {
   readonly name = 'VERITY feed cache';
   readonly isDemo = false;
+  readonly local = true;
   constructor(private readonly getIndex: () => IndicatorIndex | null, private readonly now: () => Date = () => new Date()) {}
   async lookup(ind: IndicatorSet & { emails?: string[]; phones?: string[] }): Promise<ProviderObservation[]> {
     const index = this.getIndex();

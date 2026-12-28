@@ -20,7 +20,7 @@ for (const [k, a] of adapters) {
   const byBrand: Record<string, number> = {};
   for (const o of r.observations) { byType[o.indicatorType] = (byType[o.indicatorType] ?? 0) + 1; if (o.brandId) byBrand[o.brandId] = (byBrand[o.brandId] ?? 0) + 1; }
   out[k] = { status: r.status, reason: r.reason, httpStatus: r.httpStatus, fetchedAt: r.fetchedAt, durationMs: r.durationMs, rawRecords: r.rawCount, observations: r.observations.length, byType, byBrand, newestObservedAt: obsTimes[obsTimes.length - 1], oldestObservedAt: obsTimes[0], advisories: r.advisories.map((x) => ({ title: x.title, link: x.link, publishedAt: x.publishedAt, tags: x.tags, summary: x.summary })) };
-  console.log(k, r.status, r.rawCount, r.observations.length, r.advisories.length, r.reason ?? '');
+  console.info(k, r.status, r.rawCount, r.observations.length, r.advisories.length, r.reason ?? '');
 }
 if (want.has('ct')) {
   const ct: Record<string, unknown> = {};
@@ -30,7 +30,7 @@ if (want.has('ct')) {
     const m = matchCtEntries(r.entries);
     const times = r.entries.map((e) => e.timestamp).sort();
     ct[log.name] = { treeSize: r.size, tilesRead: r.tilesRead, tileErrors: r.errors, certsScanned: r.entries.length, issuedFrom: times[0], issuedTo: times[times.length - 1], ms: Date.now() - t0, matches: m.map((x) => ({ domain: defang(x.name), registrable: defang(x.registrable), brandId: x.brandId, token: x.token, signals: x.signals, issuedAt: x.issuedAt, ctIndex: x.ctIndex })) };
-    console.log('ct', log.name, r.entries.length, 'certs', m.length, 'matches', Date.now() - t0, 'ms');
+    console.info('ct', log.name, r.entries.length, 'certs', m.length, 'matches', Date.now() - t0, 'ms');
   }
   out.ct = ct;
 }

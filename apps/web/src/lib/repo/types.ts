@@ -66,6 +66,8 @@ export interface Repository {
   saveCheck(input: NewCheck): Promise<CheckRecord>;
   listChecks(limit?: number): Promise<CheckRecord[]>;
   getCheck(id: string): Promise<CheckRecord | null>;
+  /** Replaces a stored check's assessment once asynchronous enrichment finishes (owner only). */
+  updateCheckAssessment(id: string, assessment: CheckRecord['explanation']): Promise<boolean>;
   deleteCheck(id: string): Promise<boolean>;
 
   createIncident(input: CreateIncidentInput): Promise<Incident>;

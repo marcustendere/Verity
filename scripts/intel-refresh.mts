@@ -31,12 +31,12 @@ const cacheDir = resolve(env.VERITY_INTEL_CACHE_DIR || join(process.cwd(), '.ver
 const store: IntelStore = supabaseUrl && serviceKey ? new SupabaseIntelStore(supabaseUrl, serviceKey) : new FileIntelStore(join(cacheDir, 'store.json'));
 const jev = env.TYPESAFE_API_KEY || args['jev-keyless'] === 'true' ? new JevRanker({ apiKey: env.TYPESAFE_API_KEY, allowKeyless: args['jev-keyless'] === 'true', timeoutMs: 90_000 }) : null;
 
-console.log(`[intel] store=${store instanceof SupabaseIntelStore ? 'supabase' : 'local-cache'} schedule=${schedule} jobs=${jobs.join(',')} dryRun=${dryRun} jev=${jev ? 'on' : 'off'}`);
+console.info(`[intel] store=${store instanceof SupabaseIntelStore ? 'supabase' : 'local-cache'} schedule=${schedule} jobs=${jobs.join(',')} dryRun=${dryRun} jev=${jev ? 'on' : 'off'}`);
 const started = new Date();
-const results = await runPipeline({ store, env, now: () => new Date(), adapters: adaptersFor(schedule), jev, ctTiles: Number(args['ct-tiles'] ?? 64), dryRun, log: (l) => console.log(l) }, jobs);
+const results = await runPipeline({ store, env, now: () => new Date(), adapters: adaptersFor(schedule), jev, ctTiles: Number(args['ct-tiles'] ?? 64), dryRun, log: (l) => console.info(l) }, jobs);
 const summary = { startedAt: started.toISOString(), finishedAt: new Date().toISOString(), schedule, dryRun, store: store instanceof SupabaseIntelStore ? 'supabase' : 'local-cache', results };
 if (args.report) writeFileSync(args.report, JSON.stringify(summary, null, 2));
 const failed = results.filter((r) => r.outcome === 'error');
-if (failed.length) console.log(`[intel] ${failed.length} job(s) reported errors: ${failed.map((f) => f.job).join(', ')}`);
+if (failed.length) console.info(`[intel] ${failed.length} job(s) reported errors: ${failed.map((f) => f.job).join(', ')}`);
 // Feed outages must not fail the schedule; a crash in our own code would have thrown above.
 process.exit(0);

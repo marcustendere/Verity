@@ -13,6 +13,8 @@ export interface IndicatorSet {
 export interface ReputationProvider {
   readonly name: string;
   readonly isDemo: boolean;
+  /** True for in-process providers (local hash index, demo list): no network, always in the fast path. */
+  readonly local?: boolean;
   lookup(indicators: IndicatorSet, signal?: AbortSignal): Promise<ProviderObservation[]>;
 }
 
@@ -43,6 +45,7 @@ export class TtlCache<V> {
 export class DemoBlocklistProvider implements ReputationProvider {
   readonly name = 'VERITY demo blocklist';
   readonly isDemo = true;
+  readonly local = true;
   private malicious = new Set(['phish.test', 'malware.test', 'royalmail-fee.test', 'bank-verify.example']);
   async lookup(ind: IndicatorSet): Promise<ProviderObservation[]> {
     const now = new Date().toISOString();

@@ -1,8 +1,9 @@
 import 'server-only';
-import { buildTrustGraph, CheckRequestSchema, findSimilarInHistory, type CheckRecord } from '@verity/core';
+import { assess, buildTrustGraph, CheckRequestSchema, findSimilarInHistory, type CheckRecord } from '@verity/core';
 import { redactedPreview } from '@verity/security';
 import { ApiError, enforceRateLimit, limiter, parseJson, type Ctx } from './api';
-import { assessContent } from './services';
+import { assessContentStaged } from './services';
+import { trackPending } from './pending';
 import { log } from './logger';
 
 export function historyItems(checks: CheckRecord[]) {
@@ -31,11 +32,13 @@ export async function performScan({ actor, repo, req }: Ctx) {
   const history = settings.storeChecks ? historyItems(await repo.listChecks(200)) : [];
   // Tenant-scoped similarity against the user's own stored checks (never other users').
   const preview = redactedPreview(body.content);
-  const pre = await assessContent(body.inputType, body.content);
+  // Indicators are extracted deterministically (no I/O) so history matching can run before enrichment.
+  const quick = assess(body.inputType, body.content);
   const historyMatches = history.length
-    ? findSimilarInHistory({ text: preview, domains: pre.indicators.domains, phones: pre.indicators.phones, emails: pre.indicators.emails }, history)
+    ? findSimilarInHistory({ text: preview, domains: quick.indicators.domains, phones: quick.indicators.phones, emails: quick.indicators.emails }, history)
     : [];
-  const assessment = historyMatches.length ? { ...pre, patterns: [...pre.patterns, ...historyMatches] } : pre;
+  const staged = await assessContentStaged(body.inputType, body.content, historyMatches.length ? historyMatches : undefined);
+  const assessment = staged.first;
   const store = body.consentToStore && settings.storeChecks;
   let checkId = `ephemeral-${assessment.assessmentId}`;
   if (store) {
@@ -54,6 +57,17 @@ export async function performScan({ actor, repo, req }: Ctx) {
     await repo.saveTrustGraph(checkId, buildTrustGraph(assessment));
     if (body.incidentId) await repo.addEvent(body.incidentId, 'check_linked', { checkId, verdict: assessment.verdict });
   }
-  log('info', 'scan.completed', { inputType: body.inputType, verdict: assessment.verdict, status: assessment.status, findings: assessment.findings.length, ms: Math.round(performance.now() - started), stored: !!store });
-  return { checkId, stored: !!store, ...assessment };
+  if (staged.pending.length) {
+    // Enrichment continues after the response; the client polls GET /api/v1/scan/{checkId}.
+    if (store) {
+      const id = checkId;
+      staged.final.then(async (final) => {
+        await repo.updateCheckAssessment(id, final);
+        await repo.saveTrustGraph(id, buildTrustGraph(final));
+        log('info', 'scan.enriched', { verdict: final.verdict, status: final.status });
+      }).catch((e) => log('warn', 'scan.enrich_failed', { error: e instanceof Error ? e.message : String(e) }));
+    } else trackPending(checkId, actor.userId, staged.final);
+  }
+  log('info', 'scan.completed', { inputType: body.inputType, verdict: assessment.verdict, status: assessment.status, findings: assessment.findings.length, ms: Math.round(performance.now() - started), fastPathMs: Math.round(staged.timings.fastPathMs), pending: staged.pending.length, stored: !!store });
+  return { checkId, stored: !!store, pending: staged.pending, ...assessment };
 }

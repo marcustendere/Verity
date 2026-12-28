@@ -95,6 +95,13 @@ export class SupabaseRepository implements Repository {
   async listChecks(limit = 50) {
     return (must(await this.db.from('checks').select('*').gt('expires_at', new Date().toISOString()).order('created_at', { ascending: false }).limit(limit)) as Row[]).map(toCheck);
   }
+  async updateCheckAssessment(id: string, a: CheckRecord['explanation']) {
+    const r = await this.db.from('checks').update({ verdict: a.verdict, status: a.status, confidence: a.confidence, severity: a.severity, explanation: a }).eq('id', id).select('id');
+    if (r.error || !r.data?.length) return false;
+    const check = await this.getCheck(id);
+    if (check) await this.persistAssessment(check);
+    return true;
+  }
   async getCheck(id: string) {
     const r = must(await this.db.from('checks').select('*').eq('id', id).maybeSingle());
     return r ? toCheck(r as Row) : null;
