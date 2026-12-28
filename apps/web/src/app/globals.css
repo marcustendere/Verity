@@ -765,3 +765,111 @@ td {
   padding: 6px 8px;
   border-bottom: 1px solid var(--c-slate200);
 }
+
+/* Case Docket card */
+.docket {
+  background: var(--c-white);
+  border: 1px solid var(--c-slate200);
+  border-radius: 16px;
+  padding: var(--s-lg);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: grid;
+  gap: var(--s-md);
+}
+.docket-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s-sm);
+  border-bottom: 1px dashed var(--c-slate200);
+  padding-bottom: var(--s-sm);
+}
+.docket-kicker {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-slate600);
+}
+.docket-title {
+  margin: 2px 0 0;
+  font-size: 1.3rem;
+}
+.docket-meta {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.docket-meta dt {
+  color: var(--c-slate600);
+}
+.docket-meta dd {
+  margin: 0;
+  font-weight: 600;
+}
+.docket-ref {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}
+.docket-band {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border: 1px solid;
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.docket-summary,
+.docket-status {
+  margin: 0;
+}
+.docket-h {
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--c-slate600);
+  margin: 0 0 6px;
+}
+.docket-evidence {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.docket-evidence li {
+  display: grid;
+  gap: 2px;
+  padding-left: 10px;
+  border-left: 3px solid var(--c-slate200);
+}
+.docket-cols {
+  display: grid;
+  gap: var(--s-md);
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 720px) {
+  .docket-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.docket-cols ul,
+.docket-steps {
+  margin: 0;
+  padding-left: 20px;
+}
+.docket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-sm);
+}
+.docket-foot {
+  margin: 0;
+}
+@media (max-width: 480px) {
+  .docket-meta {
+    grid-template-columns: repeat(2, auto);
+  }
+}

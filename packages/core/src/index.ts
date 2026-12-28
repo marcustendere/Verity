@@ -15,3 +15,4 @@ export * from './pattern';
 export * from './graph';
 export * from './inspector';
 export * from './timeline';
+export * from './docket';

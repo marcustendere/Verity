@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import { assess, LIMITS, type Assessment, type InputType } from '@verity/core';
-import { AssessmentView } from '@/components/Assessment';
+import { ActionList, FindingsList, TransparencyPanel } from '@/components/Assessment';
+import { CaseDocketCard } from '@/components/CaseDocket';
 import { ErrorState, Notice, PageHead, Skeleton, useOnline } from '@/components/ui';
 import { api, ClientApiError } from '@/lib/client';
 
@@ -18,7 +19,7 @@ const TABS: { id: Tab; label: string; placeholder: string; help: string }[] = [
   { id: 'image', label: 'Screenshot / QR', placeholder: '', help: 'We read QR codes on your device. Your image is not uploaded.' },
 ];
 
-type ScanResult = Assessment & { checkId: string; stored: boolean };
+type ScanResult = Assessment & { checkId: string; stored: boolean; pending?: string[] };
 
 async function decodeQr(file: File): Promise<string | null> {
   const { default: jsQR } = await import('jsqr');
@@ -50,9 +51,31 @@ function CheckInner() {
   const [creating, setCreating] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
 
+  const resultKey = result?.assessmentId;
   useEffect(() => {
-    if (result) resultRef.current?.focus();
-  }, [result]);
+    if (resultKey) resultRef.current?.focus();
+  }, [resultKey]);
+
+  // Provisional results: poll for the enriched assessment (remote checks finish in the background).
+  const pendingId = result && result.status === 'provisional' && result.pending?.length ? result.checkId : null;
+  useEffect(() => {
+    if (!pendingId) return;
+    let stop = false;
+    let tries = 0;
+    const tick = async () => {
+      if (stop || tries++ > 8) return;
+      try {
+        const r = await api<{ done: boolean; assessment: Assessment | null }>(`/api/v1/scan/${encodeURIComponent(pendingId)}`);
+        if (r.done && r.assessment && !stop) {
+          setResult((prev) => (prev && prev.checkId === pendingId ? { ...prev, ...r.assessment!, pending: [] } : prev));
+          return;
+        }
+      } catch { /* keep the provisional result */ }
+      setTimeout(tick, 1200);
+    };
+    const t = setTimeout(tick, 800);
+    return () => { stop = true; clearTimeout(t); };
+  }, [pendingId]);
 
   const active = TABS.find((t) => t.id === tab)!;
   const effectiveType: InputType = tab === 'image' ? (qr.text && /^(https?:\/\/|www\.)/i.test(qr.text) ? 'url' : 'text') : tab;
@@ -182,7 +205,10 @@ function CheckInner() {
 
       {result && (
         <div ref={resultRef} tabIndex={-1} className="stack" aria-live="polite">
-          <AssessmentView a={result} offline={offlineResult} />
+          <CaseDocketCard a={result} checkId={result.checkId} inputType={effectiveType} preview={null} offline={offlineResult} onSaveToCase={offlineResult ? undefined : createIncident} savingToCase={creating} />
+          <ActionList actions={result.recommendedActions} />
+          <FindingsList a={result} />
+          <TransparencyPanel a={result} />
           <section className="card row">
             <Link href={`/caseworker?check=${encodeURIComponent(result.checkId)}`} className="btn btn-primary">I already responded — help me</Link>
             {!offlineResult && (

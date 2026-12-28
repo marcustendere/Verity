@@ -21,6 +21,21 @@ test('onboarding → scan → caseworker → incident → evidence → export �
   await expect(page.getByText('Uses "Royal Mail" in an unofficial address').first()).toBeVisible();
   await expect(page.getByText(/not.*a probability of fraud/)).toBeAttached();
 
+  // Case Docket card: reference, band, evidence, checked/not checked, actions and Markdown export
+  const docket = page.getByTestId('case-docket');
+  await expect(docket).toBeVisible();
+  await expect(docket.getByText(/^VD-\d{8}-[2-9A-HJ-NP-Z]{6}$/)).toBeVisible();
+  await expect(docket.getByRole('heading', { name: 'Key evidence' })).toBeVisible();
+  await expect(docket.getByRole('heading', { name: "What we didn't check" })).toBeVisible();
+  await expect(docket.getByRole('link', { name: 'Start Caseworker' })).toBeVisible();
+  await expect(docket).not.toContainText('%');
+  const [docketDl] = await Promise.all([page.waitForEvent('download'), docket.getByRole('button', { name: 'Download Markdown' }).click()]);
+  expect(docketDl.suggestedFilename()).toMatch(/^VD-\d{8}-[2-9A-HJ-NP-Z]{6}\.md$/);
+  const fs = await import('node:fs/promises');
+  const md = await fs.readFile((await docketDl.path())!, 'utf8');
+  expect(md).toContain('# VERITY Case Docket');
+  expect(md).toContain('High-risk indicators');
+
   // Save as incident
   await page.getByRole('button', { name: 'Save as an incident' }).click();
   await expect(page).toHaveURL(/\/incidents\/[0-9a-f-]+$/);

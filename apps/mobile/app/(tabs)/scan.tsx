@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { assess, LIMITS, newId, type Assessment, type InputType } from '@verity/core';
-import { Button, VerdictView } from '../../src/components';
+import { Button } from '../../src/components';
+import { CaseDocketView } from '../../src/docket';
 import { saveLocalCheck } from '../../src/storage';
 import { s } from '../../src/theme';
 
@@ -21,6 +22,7 @@ export default function Scan() {
   const [text, setText] = useState('');
   const [save, setSave] = useState(true);
   const [result, setResult] = useState<Assessment | null>(null);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function run() {
@@ -29,7 +31,13 @@ export default function Scan() {
     // The deterministic engine runs entirely on the device: nothing is uploaded.
     const a = assess(type, text);
     setResult(a);
-    if (save) await saveLocalCheck({ id: newId(), preview: redactPreview(text), verdict: a.verdict, summary: a.summary, createdAt: new Date().toISOString() });
+    setSaved(false);
+    if (save) await saveToCase(a);
+  }
+
+  async function saveToCase(a: Assessment) {
+    await saveLocalCheck({ id: newId(), preview: redactPreview(text), verdict: a.verdict, summary: a.summary, createdAt: new Date().toISOString() });
+    setSaved(true);
   }
 
   return (
@@ -61,7 +69,7 @@ export default function Scan() {
         {error && <Text accessibilityRole="alert" style={{ color: '#8E2A22' }}>{error}</Text>}
         <Button title="Check" onPress={run} />
         <Text style={s.muted}>QR and screenshot scanning are available in the web app in this version.</Text>
-        {result && <VerdictView a={result} />}
+        {result && <CaseDocketView a={result} checkId={`device-${result.assessmentId}`} inputType={type} saved={saved} onSaveToCase={() => saveToCase(result)} />}
       </ScrollView>
     </KeyboardAvoidingView>
   );

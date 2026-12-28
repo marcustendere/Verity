@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import type { Assessment, TrustGraph } from '@verity/core';
-import { AssessmentView } from '@/components/Assessment';
+import { ActionList, FindingsList, TransparencyPanel } from '@/components/Assessment';
+import { CaseDocketCard } from '@/components/CaseDocket';
 import { TrustGraphView } from '@/components/TrustGraph';
 import { BackLink, ConfirmButton, ErrorState, Skeleton } from '@/components/ui';
 import { api, formatDate } from '@/lib/client';
 
-interface Data { checkId: string; createdAt: string; incidentId: string | null; assessment: Assessment; trustGraph: TrustGraph | null }
+interface Data { checkId: string; createdAt: string; incidentId: string | null; inputType?: import('@verity/core').InputType; redactedInput?: string; assessment: Assessment; trustGraph: TrustGraph | null }
 
 export default function CheckDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -30,7 +31,10 @@ export default function CheckDetailPage() {
       {data && (
         <>
           <p className="muted small">Checked {formatDate(data.createdAt)}{data.incidentId && <> · <Link href={`/incidents/${data.incidentId}`}>linked incident</Link></>}</p>
-          <AssessmentView a={data.assessment} />
+          <CaseDocketCard a={data.assessment} checkId={data.checkId} inputType={data.inputType ?? 'text'} createdAt={data.createdAt} preview={data.redactedInput ?? null} />
+          <ActionList actions={data.assessment.recommendedActions} />
+          <FindingsList a={data.assessment} />
+          <TransparencyPanel a={data.assessment} />
           {data.trustGraph && <TrustGraphView graph={data.trustGraph} />}
           <section className="card row">
             <Link href={`/caseworker?check=${data.checkId}`} className="btn btn-primary">Start Caseworker</Link>
